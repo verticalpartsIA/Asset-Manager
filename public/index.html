@@ -3648,6 +3648,25 @@ return '<tr><td><strong>' + escHtml(e.name) + '</strong></td><td>' + (escHtml(e.
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum colaborador encontrado</td></tr>';
 }
 function filtrarColaboradores(filtro) { colabFiltro = filtro; renderColaboradores(); }
+function renderMeusDispositivos() {
+const tbody = document.getElementById('meus-dispositivos-table-body');
+if (!tbody) return;
+if (!currentUser || !currentUser.employee_id) {
+tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum colaborador vinculado a este usuário. Contate o administrador.</td></tr>';
+return;
+}
+const allocations = getData(SK.allocations).filter(function(al) { return al.employee_id == currentUser.employee_id && al.status === 'active'; });
+if (allocations.length === 0) {
+tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum dispositivo alocado para você no momento.</td></tr>';
+return;
+}
+const assets = getData(SK.assets);
+tbody.innerHTML = allocations.map(function(al) {
+const asset = assets.find(function(a) { return a.uid === al.asset_uid; });
+if (!asset) return '';
+return '<tr><td>' + escHtml(typeLabel(asset.type)) + '</td><td>' + escHtml(asset.brand) + ' ' + escHtml(asset.model) + '</td><td>' + escHtml(asset.serial) + '</td><td class="uid-cell">' + escHtml(asset.uid) + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td>' + '<span class="badge badge-' + asset.status + '">' + (STATUS_LABELS[asset.status] || asset.status) + '</span>' + '</td></tr>';
+}).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum dispositivo alocado para você no momento.</td></tr>';
+}
 function cadastrarColaborador(e) {
 e.preventDefault();
 showToast('Colaboradores são cadastrados no portal vpsistema.com.');
