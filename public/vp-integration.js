@@ -42,7 +42,7 @@
   // Nome lógico -> chave localStorage.
   var SYNCED = {
     assets: SK.assets, employees: SK.employees, allocations: SK.allocations,
-    departamentos: SK.departamentos, cargos: SK.cargos, usuarios: SK.usuarios,
+    departamentos: SK.departamentos, cargos: SK.cargos, // contas locais (usuarios) não são mais sincronizadas
     systemLog: SK.systemLog, sequenciaAtivos: SK.sequenciaAtivos, uidsLiberados: SK.uidsLiberados,
     tickets: SK.tickets,
     ticketsTrash: SK.ticketsTrash, comments: SK.comments, articles: SK.articles,
@@ -259,15 +259,22 @@
     return true;
   };
 
+  // Sair do Asset Manager NÃO pode derrubar o portal (decisão AUTH-Q8). O app recebe a MESMA sessão
+  // do portal; chamar auth.signOut(), em qualquer escopo, revogaria essa sessão no servidor e
+  // deslogaria a pessoa em todos os sistemas. Por isso só apagamos as cópias locais da sessão
+  // (neste endereço) e deixamos de usar o token.
   VP.signOut = async function () {
+    try { if (client && client.auth && typeof client.auth.stopAutoRefresh === 'function') await client.auth.stopAutoRefresh(); } catch (e) {}
     try {
-      if (!client && window.supabase && window.supabase.createClient) {
-        client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON, {
-          auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false }
-        });
+      var chaves = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && /^sb-.+-(auth-token|code-verifier)/.test(k)) chaves.push(k);
       }
-      if (client && client.auth) await client.auth.signOut();
+      chaves.forEach(function (k) { localStorage.removeItem(k); });
     } catch (e) {}
+    VP.authed = false; VP.enabled = false; VP.ready = false; VP.session = null; VP.user = null;
+    client = null;
   };
 
   // -------------------------------------------------------------- LOAD

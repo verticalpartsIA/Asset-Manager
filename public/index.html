@@ -875,19 +875,8 @@ tbody tr:hover { background: #FAFAF8; }
 <div class="login-container">
 <div class="login-logo">VP</div>
 <h1 class="login-title">Asset Manager</h1>
-<p class="login-subtitle">Faça login para acessar o sistema</p>
-<form class="login-form" onsubmit="handleLogin(event)">
-<div class="form-field">
-<label>Usuário</label>
-<input type="text" id="login-username" required="" autocomplete="username">
-</div>
-<div class="form-field">
-<label>Senha</label>
-<input type="password" id="login-password" required="" autocomplete="current-password">
-</div>
-<button type="submit" class="btn btn-primary login-btn">Entrar</button>
-<div id="login-error" class="login-error">Usuário ou senha incorretos</div>
-</form>
+<p class="login-subtitle">Abra o Asset Manager pelo card do vpsistema.com.</p>
+
 </div>
 </div>
 <!-- MAIN APP -->
@@ -1730,20 +1719,6 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <p style="color: var(--text-secondary); font-size: 12px; margin-bottom: 12px;">A lista de colaboradores vem do portal central. Para incluir, editar, ativar ou inativar alguém, use o vpsistema.com; o Asset Manager apenas consulta esses dados para alocações, suporte, histórico e checklists.</p>
 <div class="config-list" id="config-colab-list"></div>
 </div>
-<div class="config-section">
-<div class="config-section-title">Usuários do Sistema (Técnicos e Administradores)</div>
-<p style="color: var(--text-secondary); font-size: 12px; margin-bottom: 12px;">Esta seção é exclusiva para contas de equipe interna (Técnico e Administrador). Usuários Comuns não são criados aqui — eles são gerados automaticamente ao cadastrar um Colaborador, na seção acima.</p>
-<div class="config-list" id="usuario-list"></div>
-<div class="add-item-form">
-<input type="text" id="novo-usuario-username" placeholder="Nome de usuário">
-<input type="password" id="novo-usuario-password" placeholder="Senha">
-<select id="novo-usuario-role" style="background: rgba(255, 206, 5, 0.05); border: 1px solid var(--border-gold); color: var(--gold-primary); padding: 8px 12px; border-radius: 8px;">
-<option value="tecnico">Técnico</option>
-<option value="admin">Administrador</option>
-</select>
-<button class="btn btn-primary btn-sm" onclick="adicionarUsuario()">Adicionar</button>
-</div>
-</div>
 </div>
 <!-- LOG DO SISTEMA (ADMIN) -->
 <div id="page-log" class="page">
@@ -2030,37 +2005,6 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 </div>
 </div>
 </div>
-<!-- MODAL EDITAR USUÁRIO -->
-<div id="modal-editar-usuario" class="modal-overlay">
-<div class="modal">
-<button class="modal-close" onclick="fecharModal(&#39;modal-editar-usuario&#39;)" aria-label="Fechar">×</button>
-<div class="modal-title">Editar Usuário</div>
-<div class="modal-subtitle">Atualize as informações do usuário</div>
-<div class="form-field" style="margin-bottom: 16px;">
-<label>Nome de Usuário</label>
-<input type="text" id="editar-usuario-username" readonly="" style="opacity: 0.7;">
-</div>
-<div class="form-field" style="margin-bottom: 16px;">
-<label>Nome</label>
-<input type="text" id="editar-usuario-name">
-</div>
-<div class="form-field" style="margin-bottom: 16px;">
-<label>Nova Senha (deixe vazio para manter a atual)</label>
-<input type="password" id="editar-usuario-password" placeholder="Nova senha">
-</div>
-<div class="form-field" style="margin-bottom: 16px;">
-<label>Perfil</label>
-<select id="editar-usuario-role">
-<option value="tecnico">Técnico</option>
-<option value="admin">Administrador</option>
-</select>
-</div>
-<div class="modal-actions">
-<button class="btn btn-secondary" onclick="fecharModal(&#39;modal-editar-usuario&#39;)">Cancelar</button>
-<button class="btn btn-primary" onclick="salvarEdicaoUsuario()">Salvar Alterações</button>
-</div>
-</div>
-</div>
 <!-- MODAL DETALHES CHAMADO -->
 <div id="modal-chamado-detalhes" class="modal-overlay">
 <div class="modal" style="max-width: 800px;">
@@ -2244,12 +2188,7 @@ notifDedup: 'am_notif_dedup',
 emailQueue: 'am_email_queue',
 dashboardOrder: 'am_dashboard_order'
 };
-const USUARIOS_PADRAO = [
-{ username: 'supporte', password: 'Sup@2024!VP', role: 'admin', name: 'Suporte Técnico' },
-{ username: 'fernanda.freires', password: 'Fern@nda#2024', role: 'user', name: 'Fernanda Freires' },
-{ username: 'giovanna.maeno', password: 'G1ov@nna!Maeno', role: 'user', name: 'Giovanna Maeno' },
-{ username: 'tecnico.suporte', password: 'Tec@2024!VP', role: 'tecnico', name: 'Técnico de Suporte' }
-];
+
 const ROUTE_TO_PAGE = {
 '/': 'dashboard',
 '/dashboard': 'dashboard',
@@ -2411,12 +2350,6 @@ aguardando: { label: 'Aguardando Usuário', class: 'status-waiting' },
 resolvido: { label: 'Resolvido', class: 'status-resolved' },
 fechado: { label: 'Fechado', class: 'status-closed' }
 };
-function gerarSenhaAleatoria() {
-const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%';
-let senha = '';
-for (let i = 0; i < 10; i++) { senha += chars.charAt(Math.floor(Math.random() * chars.length)); }
-return senha;
-}
 function roleLabel(role) {
 if (role === 'admin') return 'Administrador';
 if (role === 'tecnico') return 'Técnico';
@@ -2507,9 +2440,7 @@ document.getElementById('modal-public-asset').classList.add('active');
 }
 function initApp() {
 checkPublicAssetView();
-if (!localStorage.getItem(SK.usuarios)) {
-localStorage.setItem(SK.usuarios, JSON.stringify(USUARIOS_PADRAO));
-}
+try { localStorage.removeItem(SK.usuarios); } catch (e) {} // apaga cópia antiga de contas locais
 if (!localStorage.getItem(SK.tiposAtivo)) {
 localStorage.setItem(SK.tiposAtivo, JSON.stringify([]));
 }
@@ -2527,12 +2458,12 @@ const userData = JSON.parse(sessao);
 currentUser = userData;
 mostrarApp(userData);
 } else {
-document.getElementById('login-screen').style.display = 'flex';
-document.getElementById('main-app').style.display = 'none';
+showPortalAccessRequired('Ambiente de desenvolvimento: abra pelo card do vpsistema.com ou crie uma sessão de teste.');
 }
 }
 function isPortalOnlyAccess() {
-return location.hostname === 'assetmanager.vpsistema.com';
+// Fora do computador do desenvolvedor, a entrada é só pelo card do vpsistema.com (não há mais login por usuário e senha).
+return ['localhost', '127.0.0.1', '[::1]'].indexOf(location.hostname) === -1;
 }
 function showPortalAccessRequired(message) {
 try { localStorage.removeItem(SK.sessao); } catch (e) {}
@@ -2557,26 +2488,6 @@ btn.className = 'btn btn-primary login-btn';
 btn.textContent = 'Abrir vpsistema.com';
 btn.onclick = function () { location.href = 'https://vpsistema.com'; };
 login.querySelector('.login-container').appendChild(btn);
-}
-}
-function handleLogin(event) {
-event.preventDefault();
-if (isPortalOnlyAccess()) {
-showPortalAccessRequired();
-return;
-}
-const username = document.getElementById('login-username').value.trim();
-const password = document.getElementById('login-password').value;
-const usuarios = JSON.parse(localStorage.getItem(SK.usuarios) || '[]');
-const usuario = usuarios.find(u => u.username === username && u.password === password);
-if (usuario) {
-const sessao = { username: usuario.username, name: usuario.name, role: usuario.role, employee_id: usuario.employee_id || null };
-localStorage.setItem(SK.sessao, JSON.stringify(sessao));
-document.getElementById('login-error').classList.remove('show');
-addLog('Login', 'Usuário ' + usuario.name + ' fez login no sistema', 'login');
-mostrarApp(sessao);
-} else {
-document.getElementById('login-error').classList.add('show');
 }
 }
 function mostrarApp(userData) {
@@ -2721,7 +2632,6 @@ showToast('Dados atualizados com sucesso');
 }
 function renderConfiguracoes() {
 renderConfigList();
-renderUsuarioList();
 renderColabConfigList();
 renderTiposAtivoList();
 }
@@ -2783,15 +2693,6 @@ return '<div class="config-item"><span class="config-item-text">' + escHtml(c) +
 }).join('');
 atualizarDropdownsColaborador();
 }
-function renderUsuarioList() {
-const usuarios = getData(SK.usuarios);
-document.getElementById('usuario-list').innerHTML = usuarios.map(function(u, i) { return { u: u, i: i }; })
-.filter(function(item) { return item.u.role !== 'user' || contaOrfaDeColaborador(item.u); })
-.map(function(item) {
-const orfaTag = contaOrfaDeColaborador(item.u) ? ' <span style="color: var(--status-maintenance); font-size: 11px;">(conta sem colaborador vinculado)</span>' : '';
-return '<div class="config-item"><span class="config-item-text">' + escHtml(item.u.name) + ' (' + escHtml(item.u.username) + ') - ' + roleLabel(item.u.role) + orfaTag + '</span><div class="config-item-actions"><button class="btn-icon" onclick="reenviarConviteUsuario(' + item.i + ')" title="Reenviar convite por e-mail">✉️</button><button class="btn-icon" onclick="abrirModalEditarUsuario(' + item.i + ')" title="Editar">✏️</button><button class="btn-icon delete" onclick="removerUsuario(' + item.i + ')" title="Remover">🗑️</button></div></div>';
-}).join('') || '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Nenhum Técnico ou Administrador cadastrado</div>';
-}
 function adicionarDepartamento() {
 const input = document.getElementById('novo-depto');
 const novoDepto = input.value.trim().toUpperCase();
@@ -2837,84 +2738,6 @@ saveData(SK.cargos, cargos);
 renderConfigList();
 addLog('Cargo Removido', 'Cargo "' + cargoRemovido + '" foi removido do sistema', 'exclusao');
 showToast('Cargo removido!');
-}
-function adicionarUsuario() {
-const username = document.getElementById('novo-usuario-username').value.trim();
-const password = document.getElementById('novo-usuario-password').value.trim();
-const role = document.getElementById('novo-usuario-role').value;
-if (!username || !password) { showToast('Por favor, preencha nome de usuário e senha'); return; }
-if (role === 'user') { showToast('Usuários Comuns são criados automaticamente ao cadastrar um Colaborador.'); return; }
-const usuarios = getData(SK.usuarios);
-if (usuarios.find(function(u) { return u.username === username; })) { showToast('Nome de usuário já existe!'); return; }
-const employees = getData(SK.employees);
-if (employees.find(function(emp) { return emp.email.toLowerCase() === username.toLowerCase(); })) { showToast('Este e-mail já pertence a um Colaborador. Use a seção de Colaboradores.'); return; }
-usuarios.push({ username: username, password: password, role: role, name: username });
-saveData(SK.usuarios, usuarios);
-document.getElementById('novo-usuario-username').value = '';
-document.getElementById('novo-usuario-password').value = '';
-renderUsuarioList();
-addLog('Usuário Cadastrado', 'Novo usuário "' + username + '" foi cadastrado com perfil ' + roleLabel(role), 'cadastro');
-enviarConviteAcesso(username, username, username, password);
-showToast('Usuário cadastrado com sucesso! Convite de acesso enviado por e-mail (simulado).');
-}
-function removerUsuario(index) {
-if (!confirm('Remover este usuário?')) return;
-const usuarios = getData(SK.usuarios);
-const usuarioRemovido = usuarios[index];
-if (usuarioRemovido.role === 'user') { showToast('Usuários Comuns só podem ser removidos pela seção de Colaboradores.'); return; }
-if (usuarioRemovido.username === currentUser.username) { showToast('Você não pode remover seu próprio usuário!'); return; }
-usuarios.splice(index, 1);
-saveData(SK.usuarios, usuarios);
-renderUsuarioList();
-addLog('Usuário Removido', 'Usuário "' + usuarioRemovido.username + '" foi removido do sistema', 'exclusao');
-showToast('Usuário removido!');
-}
-function abrirModalEditarUsuario(index) {
-const usuarios = getData(SK.usuarios);
-const usuario = usuarios[index];
-if (usuario && usuario.role === 'user' && !contaOrfaDeColaborador(usuario)) { showToast('Usuários Comuns só podem ser editados pela seção de Colaboradores.'); return; }
-if (usuario) {
-document.getElementById('editar-usuario-username').value = usuario.username;
-document.getElementById('editar-usuario-name').value = usuario.name;
-document.getElementById('editar-usuario-password').value = '';
-garantirOpcaoSelecionada(document.getElementById('editar-usuario-role'), usuario.role, usuario.role === 'user' ? 'Usuário Comum (conta sem colaborador vinculado)' : null);
-document.getElementById('modal-editar-usuario').dataset.usuarioIndex = index;
-document.getElementById('modal-editar-usuario').classList.add('active');
-}
-}
-function salvarEdicaoUsuario() {
-const index = parseInt(document.getElementById('modal-editar-usuario').dataset.usuarioIndex);
-const usuarios = getData(SK.usuarios);
-const usuario = usuarios[index];
-if (!usuario) return;
-const novoName = document.getElementById('editar-usuario-name').value.trim();
-const novaSenha = document.getElementById('editar-usuario-password').value.trim();
-const novoRole = document.getElementById('editar-usuario-role').value;
-if (!novoName) { showToast('Por favor, preencha o nome'); return; }
-if (usuario.role === 'user' && !contaOrfaDeColaborador(usuario)) { showToast('Usuários Comuns só podem ser editados pela seção de Colaboradores.'); return; }
-const nomeAntigo = usuario.name;
-const roleAntigo = usuario.role;
-usuario.name = novoName;
-usuario.role = novoRole;
-if (novaSenha) { usuario.password = novaSenha; }
-if (usuario.username === currentUser.username) {
-currentUser.name = novoName;
-currentUser.role = novoRole;
-localStorage.setItem(SK.sessao, JSON.stringify(currentUser));
-document.getElementById('user-name').textContent = novoName;
-document.getElementById('user-avatar').textContent = novoName.charAt(0).toUpperCase();
-const roleLabelEl2 = document.getElementById('user-role-label');
-if (roleLabelEl2) {
-const roleLabels2 = { admin: 'Administrador', tecnico: 'Técnico', user: 'Colaborador' };
-roleLabelEl2.textContent = roleLabels2[novoRole] || novoRole;
-}
-}
-saveData(SK.usuarios, usuarios);
-const detalhesSenha = novaSenha ? ' (senha alterada)' : '';
-addLog('Usuário Editado', 'Usuário "' + usuario.username + '" (' + nomeAntigo + ') foi editado. Perfil alterado de ' + roleLabel(roleAntigo) + ' para ' + roleLabel(novoRole) + detalhesSenha, 'alteracao');
-showToast('Usuário atualizado com sucesso!');
-fecharModal('modal-editar-usuario');
-renderUsuarioList();
 }
 function renderLog() { filtrarLog(); }
 function obterLogsFiltrados() {
@@ -3651,23 +3474,6 @@ function filtrarColaboradores(filtro) { colabFiltro = filtro; renderColaboradore
 function cadastrarColaborador(e) {
 e.preventDefault();
 showToast('Colaboradores são cadastrados no portal vpsistema.com.');
-}
-function garantirOpcaoSelecionada(select, valor, rotulo) {
-if (!select || !valor) return;
-const existe = Array.prototype.some.call(select.options, function(o) { return o.value === valor; });
-if (!existe) {
-const opt = document.createElement('option');
-opt.value = valor;
-opt.textContent = rotulo || (valor + ' (valor atual, fora da lista padrão)');
-select.appendChild(opt);
-}
-select.value = valor;
-}
-function contaOrfaDeColaborador(usuario) {
-if (!usuario || usuario.role !== 'user') return false;
-if (!usuario.employee_id) return true;
-const employees = getData(SK.employees);
-return !employees.some(function(e) { return e.id === usuario.employee_id; });
 }
 function abrirModalEditarColab(id) {
 showToast('Colaboradores são editados no portal vpsistema.com.');
@@ -6297,40 +6103,6 @@ saveData(SK.emailQueue, queue);
 console.log('[EMAIL SIMULADO] Para: ' + to + ' | Assunto: ' + subject);
 addLog('E-mail Enviado (Simulado)', 'Para: ' + to + ' | Assunto: ' + subject, 'email');
 return email;
-}
-function enviarConviteAcesso(nome, login, emailDestino, senha) {
-const subject = 'Bem-vindo(a) ao Asset Manager — Acesso à plataforma';
-const body = 'Olá, ' + nome + '!\n\nVocê recebeu acesso à plataforma Asset Manager.\n\nLogin: ' + login + '\nSenha provisória: ' + senha + '\n\nPor segurança, recomendamos alterar sua senha no primeiro acesso.\n\nAtenciosamente,\nEquipe de TI';
-const email = queueEmail(emailDestino, subject, body, { tipo: 'convite' });
-pushNotification({ type: 'convite', level: 'info', title: 'Convite de acesso enviado', message: 'Convite enviado por e-mail para ' + nome + ' (login: ' + login + ').', page: 'log' });
-return email;
-}
-function reenviarConviteUsuario(index) {
-const usuarios = getData(SK.usuarios);
-const usuario = usuarios[index];
-if (!usuario) return;
-if (!confirm('Gerar uma nova senha provisória e reenviar o convite de acesso para ' + usuario.name + '?')) return;
-const novaSenha = gerarSenhaAleatoria();
-usuario.password = novaSenha;
-saveData(SK.usuarios, usuarios);
-enviarConviteAcesso(usuario.name, usuario.username, usuario.email || usuario.username, novaSenha);
-addLog('Convite Reenviado', 'Convite de acesso reenviado para o usuário "' + usuario.username + '" com nova senha provisória', 'alteracao');
-showToast('Convite reenviado por e-mail (simulado)!');
-}
-function reenviarConviteColab(id) {
-const employees = getData(SK.employees);
-const emp = employees.find(function(e) { return e.id === id; });
-if (!emp) return;
-const usuarios = getData(SK.usuarios);
-const usuario = usuarios.find(function(u) { return u.employee_id === id; });
-if (!usuario) { showToast('Usuário de acesso não encontrado para este colaborador.'); return; }
-if (!confirm('Gerar uma nova senha provisória e reenviar o convite de acesso para ' + emp.name + '?')) return;
-const novaSenha = gerarSenhaAleatoria();
-usuario.password = novaSenha;
-saveData(SK.usuarios, usuarios);
-enviarConviteAcesso(emp.name, usuario.username, emp.email, novaSenha);
-addLog('Convite Reenviado', 'Convite de acesso reenviado para o colaborador "' + emp.name + '" com nova senha provisória', 'alteracao');
-showToast('Convite reenviado por e-mail (simulado)!');
 }
 function renderFilaEmails() {
 const container = document.getElementById('email-log-list');
