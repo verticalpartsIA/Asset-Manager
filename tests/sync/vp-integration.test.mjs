@@ -202,3 +202,79 @@ test('contas locais (am_usuarios) não são mais sincronizadas', async () => {
   assert.equal(r, undefined);
   assert.equal(amb.chamadas.length, 0);
 });
+
+// ---- Fila por coleção (SYNC-Q8 / ISSUE-004) ----
+function comporta() {
+  // controla quando cada upsert do app_state termina
+  const portas = [];
+  let servidor = [];
+  let emAndamento = 0, maxSimultaneas = 0;
+  const respostas = function (t, op, args) {
+    if (t === 'app_state' && op === 'select') return { data: { data: servidor }, error: null };
+    if (t === 'app_state' && op === 'upsert') {
+      emAndamento++; maxSimultaneas = Math.max(maxSimultaneas, emAndamento);
+      return new Promise(function (ok) { portas.push(function () { emAndamento--; servidor = args.data; ok({ data: null, error: null }); }); });
+    }
+    return { data: null, error: null };
+  };
+  return { portas, respostas, max: function () { return maxSimultaneas; } };
+}
+const tick = function () { return new Promise(function (r) { setTimeout(r, 5); }); };
+
+test('fila: duas gravações da mesma coleção nunca correm em paralelo', async () => {
+  const c = comporta();
+  const amb = await iniciar(c.respostas);
+  const p1 = amb.VP.save('am_tickets', [{ id: 'TK-001' }]);
+  await tick();
+  const p2 = amb.VP.save('am_tickets', [{ id: 'TK-001' }, { id: 'TK-002' }]);
+  await tick();
+  assert.equal(c.portas.length, 1, 'a segunda só começa depois da primeira');
+  c.portas[0]();
+  await tick();
+  assert.equal(c.portas.length, 2);
+  c.portas[1]();
+  assert.deepEqual(await Promise.all([p1, p2]), [true, true]);
+  assert.equal(c.max(), 1);
+});
+
+test('fila: gravações que chegam durante uma em andamento são unificadas na mais recente', async () => {
+  const c = comporta();
+  const amb = await iniciar(c.respostas);
+  const p1 = amb.VP.save('am_tickets', [{ id: 'A' }]);
+  await tick();
+  const p2 = amb.VP.save('am_tickets', [{ id: 'A' }, { id: 'B' }]);
+  const p3 = amb.VP.save('am_tickets', [{ id: 'A' }, { id: 'B' }, { id: 'C' }]);
+  await tick();
+  c.portas[0]();
+  await tick();
+  assert.equal(c.portas.length, 2, 'só duas idas ao banco, não três');
+  const ultimo = amb.chamadas.filter(function (x) { return x.op === 'upsert'; }).pop();
+  assert.equal(ultimo.args.data.length, 3, 'a última grava a versão mais recente');
+  c.portas[1]();
+  assert.deepEqual(await Promise.all([p1, p2, p3]), [true, true, true]);
+});
+
+test('fila: coleções diferentes continuam em paralelo', async () => {
+  const c = comporta();
+  const amb = await iniciar(c.respostas);
+  const pa = amb.VP.save('am_tickets', [{ id: 'TK-1' }]);
+  const pb = amb.VP.save('am_asset_history', [{ id: 'H1' }]);
+  await tick();
+  assert.equal(c.portas.length, 2);
+  assert.equal(c.max(), 2);
+  c.portas.forEach(function (f) { f(); });
+  await Promise.all([pa, pb]);
+});
+
+test('fila: uma gravação que falha não trava as seguintes', async () => {
+  let n = 0;
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state' && op === 'select') return { data: { data: [] }, error: null };
+    if (t === 'app_state' && op === 'upsert') { n++; return n === 1 ? { data: null, error: { message: 'x', code: '500' } } : { data: null, error: null }; }
+    return { data: null, error: null };
+  });
+  const r1 = await amb.VP.save('am_tickets', [{ id: 'A' }]);
+  const r2 = await amb.VP.save('am_tickets', [{ id: 'A' }]);
+  assert.equal(r1, false);
+  assert.equal(r2, true);
+});

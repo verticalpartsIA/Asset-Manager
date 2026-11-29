@@ -29,11 +29,12 @@
 <!-- Alertas de Estoque Baixo por E-mail (specs/002-alertas-estoque-baixo-email), testada em tests/domain/stockAlert.test.mjs -->
 <script type="module" src="./js/domain/stockAlert.js?v=20261129a"></script>
 <!-- Movimentação de ativos (issue #47) e Termos de responsabilidade (issue #46), testados em tests/domain/ -->
-<script type="module" src="./js/domain/movimentacao.js?v=20261129a"></script>
+<script type="module" src="./js/domain/movimentacao.js?v=20261129c"></script>
 <script type="module" src="./js/domain/termos.js?v=20261129a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
 <script type="module" src="./js/domain/chamados.js?v=20261129b"></script>
+<script type="module" src="./js/domain/historicoImport.js?v=20261129c"></script>
 <style id="vp-a11y">
   /* #23 — color-scheme acompanha o tema do app (controles/scrollbars nativos) */
   :root[data-theme="dark"]  { color-scheme: dark; }
@@ -3167,6 +3168,8 @@ const motivo = document.getElementById('status-motivo').value.trim();
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.id === assetParaAlterarStatus; });
 if (asset) {
+const validacaoStatus = window.MovDomain.validarMudancaStatus(asset, getData(SK.allocations), novoStatus, getData(SK.employees));
+if (!validacaoStatus.ok) { showToast(validacaoStatus.erro); return; }
 const statusAntigo = asset.status;
 asset.status = novoStatus;
 saveData(SK.assets, assets);
@@ -3213,9 +3216,8 @@ if (!motivo) { showToast('Por favor, informe o motivo do descarte.'); return; }
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.id === assetParaDescartar; });
 if (asset) {
-asset.status = 'discarded';
-asset.observacao = motivo;
-saveData(SK.assets, assets);
+// Encerra a alocação ativa (se houver) e registra o descarte no Histórico (ISSUE-009)
+aplicarMovimentacao(window.MovDomain.descartar(estadoMovimentacao(), { assetId: asset.id, motivo: motivo, responsavel: responsavelAtual() }));
 addLog('Ativo Descartado', 'Ativo ' + asset.uid + ' (' + asset.brand + ' ' + asset.model + ') foi descartado. Motivo: ' + motivo, 'descarte');
 showToast('Ativo descartado com sucesso!');
 fecharModal('modal-descartar');
@@ -5084,6 +5086,7 @@ id: 'H' + Date.now(),
 asset_uid: uid,
 asset_desc: asset ? (asset.brand + ' ' + asset.model) : '',
 usuario_anterior: usuarioAnterior || '—',
+colaborador_id: colaboradorIdPorNome(usuarioAnterior),
 usuario_novo: (!mesmoUsuario && usuarioNovo) ? usuarioNovo : '',
 condicao: condicao,
 tipo: tipo,
@@ -5183,6 +5186,17 @@ tipoRegistro: 'todos'
 renderHistorico();
 showToast('Filtros limpos');
 }
+// O vínculo é pelo id do colaborador; o nome fica só para registros antigos (sem colaborador_id) —
+// assim, renomear a pessoa no portal não faz o histórico dela sumir do filtro (ISSUE-021).
+function historicoDoColaborador(h, idFiltro, nomeFiltro) {
+if (h.colaborador_id != null && h.colaborador_id !== '') return String(h.colaborador_id) === String(idFiltro);
+return h.usuario_anterior === idFiltro || h.usuario_anterior === nomeFiltro;
+}
+function colaboradorIdPorNome(nome) {
+if (!nome) return null;
+const iguais = getData(SK.employees).filter(function(e) { return e.name && e.name.trim().toLowerCase() === nome.trim().toLowerCase(); });
+return iguais.length === 1 ? iguais[0].id : null;
+}
 function atualizarFiltrosHistoricoDropdowns() {
 const employees = getData(SK.employees).filter(function(e) { return e.status === 'active'; });
 const selectColab = document.getElementById('f-hist-colab');
@@ -5221,7 +5235,7 @@ historico = historico.filter(function(h) { return h.tipo === filtrosHistorico.ti
 if (filtrosHistorico.colab !== 'todos') {
 const selectColab = document.getElementById('f-hist-colab');
 const nomeColab = selectColab ? selectColab.options[selectColab.selectedIndex].text : '';
-historico = historico.filter(function(h) { return h.usuario_anterior === filtrosHistorico.colab || h.usuario_anterior === nomeColab; });
+historico = historico.filter(function(h) { return historicoDoColaborador(h, filtrosHistorico.colab, nomeColab); });
 }
 if (filtrosHistorico.dataIni) {
 const dataIni = new Date(filtrosHistorico.dataIni);
@@ -5244,7 +5258,7 @@ const tipoLabels = { alocacao: 'Alocação', desalocacao: 'Desalocação', statu
 container.innerHTML = historico.map(function(h) {
 const condicaoBadge = h.condicao === 'avariado' ? '<span class="badge badge-discarded">Avariado</span>' : '<span class="badge badge-available">Íntegro</span>';
 const isSistema = h.origem === 'sistema';
-const origemBadge = isSistema ? '<span class="badge badge-inactive" style="margin-left: 6px;">Gerado pelo Sistema</span>' : '<span class="badge badge-assigned" style="margin-left: 6px;">Manual</span>';
+const origemBadge = isSistema ? '<span class="badge badge-inactive" style="margin-left: 6px;">Gerado pelo Sistema</span>' : (h.origem === 'importado' ? '<span class="badge badge-inactive" style="margin-left: 6px;">Importado</span>' : '<span class="badge badge-assigned" style="margin-left: 6px;">Manual</span>');
 const termoHist = h.termo_id ? (getData(SK.termos).find(function(t) { return t.id === h.termo_id; })) : null;
 const termoBadgeHist = h.termo_id ? ' <span class="badge badge-' + (termoHist && termoHist.status === 'assinado' ? 'available' : 'maintenance') + '" style="margin-left: 6px;" title="Termo de origem">📄 Termo ' + h.termo_id + (termoHist ? ' — ' + termoStatusLabel(termoHist.status) : '') + '</span>' : '';
 const origemBadgeFinal = origemBadge + termoBadgeHist;
@@ -5290,7 +5304,7 @@ historico = historico.filter(function(h) { return h.tipo === filtrosHistorico.ti
 if (filtrosHistorico.colab !== 'todos') {
 const selectColab = document.getElementById('f-hist-colab');
 const nomeColab = selectColab ? selectColab.options[selectColab.selectedIndex].text : '';
-historico = historico.filter(function(h) { return h.usuario_anterior === filtrosHistorico.colab || h.usuario_anterior === nomeColab; });
+historico = historico.filter(function(h) { return historicoDoColaborador(h, filtrosHistorico.colab, nomeColab); });
 }
 if (filtrosHistorico.dataIni) {
 const dataIni = new Date(filtrosHistorico.dataIni);
@@ -5352,7 +5366,7 @@ historico = historico.filter(function(h) { return h.tipo === filtrosHistorico.ti
 if (filtrosHistorico.colab !== 'todos') {
 const selectColab = document.getElementById('f-hist-colab');
 const nomeColab = selectColab ? selectColab.options[selectColab.selectedIndex].text : '';
-historico = historico.filter(function(h) { return h.usuario_anterior === filtrosHistorico.colab || h.usuario_anterior === nomeColab; });
+historico = historico.filter(function(h) { return historicoDoColaborador(h, filtrosHistorico.colab, nomeColab); });
 }
 if (filtrosHistorico.dataIni) {
 const dataIni = new Date(filtrosHistorico.dataIni);
@@ -5417,21 +5431,12 @@ addLog('Histórico Excluído', 'Registro de histórico do ativo ' + (h ? h.asset
 showToast('Registro excluído com sucesso!');
 renderHistorico();
 }
-function parseCSVHistorico(text) {
-const lines = text.split(/\r?\n/).filter(function(l) { return l.trim(); });
-if (lines.length < 2) return [];
-const headers = lines[0].split(/[;,]/).map(function(h) { return h.trim(); });
-return lines.slice(1).map(function(line) {
-const values = line.split(/[;,]/);
-const obj = {};
-headers.forEach(function(h, i) { obj[h] = values[i] ? values[i].trim() : ''; });
-return obj;
-});
-}
 function importarHistoricoClickUp(input) {
 if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'tecnico')) { showToast('Apenas administradores e técnicos podem importar histórico.'); return; }
 if (!input.files || !input.files[0]) return;
 const file = input.files[0];
+const HI = window.HistoricoImportDomain;
+if (file.size > HI.LIMITE_ARQUIVO_BYTES) { showToast('Arquivo grande demais (limite de 2 MB).'); input.value = ''; return; }
 const reader = new FileReader();
 reader.onload = function(e) {
 try {
@@ -5440,33 +5445,18 @@ if (file.name.toLowerCase().endsWith('.json')) {
 const data = JSON.parse(e.target.result);
 registros = Array.isArray(data) ? data : (data.tasks || data.items || data.registros || []);
 } else {
-registros = parseCSVHistorico(e.target.result);
+registros = HI.lerCsv(e.target.result);
 }
 const historico = getData(SK.assetHistory);
-let importados = 0;
-registros.forEach(function(r, idx) {
-const uid = r.asset_uid || r.uid || r.Ativo || r.ativo || r.UID || '';
-const parecer = r.parecer || r.description || r.Descrição || r.descricao || r.content || r.Description || r.Nome || r.name || r['Nome da tarefa'] || '';
-if (!uid && !parecer) return;
-const condicaoTexto = (r.condicao || r.status || r.Status || r.condição || '').toString().toLowerCase();
-historico.push({
-id: 'H' + Date.now() + '_' + idx,
-asset_uid: uid || 'NÃO INFORMADO',
-asset_desc: r.asset_desc || r.modelo || r.Modelo || '',
-usuario_anterior: r.usuario_anterior || r.assignee || r.Responsável || r.responsavel || r.Assignee || '—',
-condicao: condicaoTexto.indexOf('avari') !== -1 ? 'avariado' : 'integro',
-tipo: 'importado',
-parecer: parecer || 'Registro importado do ClickUp sem descrição detalhada.',
-foto: null,
-autor: currentUser.name,
-autor_role: currentUser.role,
-created_at: r.created_at || r.date || r['Data de criação'] || new Date().toISOString()
-});
-importados++;
-});
-saveData(SK.assetHistory, historico);
-addLog('Histórico Importado', importados + ' registro(s) importado(s) do ClickUp para o histórico de ativos por ' + currentUser.name, 'cadastro');
-showToast(importados + ' registro(s) importado(s) com sucesso!');
+const r = HI.prepararImportacao(registros, { existentes: historico, employees: getData(SK.employees), autor: currentUser });
+if (r.validos.length) saveData(SK.assetHistory, historico.concat(r.validos));
+const partes = [r.validos.length + ' registro(s) importado(s)'];
+if (r.duplicados) partes.push(r.duplicados + ' repetido(s) ignorado(s)');
+if (r.ignorados.length) partes.push(r.ignorados.length + ' linha(s) inválida(s) ignorada(s)');
+if (r.dataAjustada) partes.push(r.dataAjustada + ' data(s) inválida(s) trocada(s) pela data de hoje');
+if (r.validos.length) addLog('Histórico Importado', r.validos.length + ' registro(s) importado(s) do ClickUp para o histórico de ativos por ' + currentUser.name + (r.duplicados ? ' (' + r.duplicados + ' repetido(s) ignorado(s))' : ''), 'cadastro');
+showToast(partes.join('; ') + '.');
+if (r.ignorados.length) console.warn('[Histórico] linhas ignoradas na importação:', r.ignorados.slice(0, 20));
 renderHistorico();
 } catch (err) {
 console.error('Erro ao importar histórico:', err);
