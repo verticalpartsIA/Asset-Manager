@@ -2918,14 +2918,19 @@ const filtered = aplicarFiltrosRelatorioLogic(assets);
 document.getElementById('rel-count').textContent = filtered.length;
 document.getElementById('rel-total').textContent = assets.length;
 const tbody = document.getElementById('rel-table-body');
+const alocacoesRel = getData(SK.allocations);
+const colaboradoresRel = getData(SK.employees);
 tbody.innerHTML = filtered.map(function(a) {
-const alloc = getData(SK.allocations).find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
-const emp = alloc ? getData(SK.employees).find(function(e) { return e.id == alloc.employee_id; }) : null;
+const alloc = alocacoesRel.find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
+const emp = alloc ? colaboradoresRel.find(function(e) { return e.id == alloc.employee_id; }) : null;
 return '<tr><td class="uid-cell">' + escHtml(a.uid) + '</td><td>' + escHtml(typeLabel(a.type)) + '</td><td>' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</td><td style="font-family: monospace; font-size: 12px;">' + escHtml(a.serial) + '</td><td>' + escHtml(emp ? emp.name : '—') + '</td><td>' + escHtml(emp ? emp.depto : '—') + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td><td><button class="btn btn-outline btn-sm" onclick="mostrarQR(\'' + a.uid + '\')">QR</button></td></tr>';
 }).join('') || '<tr><td colspan="8" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum registro encontrado</td></tr>';
 renderRelCharts(filtered);
 }
 function atualizarFiltrosRelatorio() {
+// Os <select> são recriados a cada render; guarda e devolve a seleção, senão eles voltavam para
+// "Todos" enquanto o filtro continuava aplicado (e a exportação saía filtrada sem a tela mostrar).
+const selecionados = ['f-depto', 'f-colab', 'f-tipo'].map(function(id) { const el = document.getElementById(id); return el ? el.value : 'todos'; });
 const employees = getData(SK.employees).filter(function(e) { return e.status === 'active'; });
 const deptos = Array.from(new Set(employees.map(function(e) { return e.depto; }))).sort();
 document.getElementById('f-depto').innerHTML = '<option value="todos">Todos</option>' + deptos.map(function(d) { return '<option value="' + escHtml(d) + '">' + escHtml(d) + '</option>'; }).join('');
@@ -2933,6 +2938,7 @@ document.getElementById('f-colab').innerHTML = '<option value="todos">Todos</opt
 // Atualizar filtro de tipo com todos os tipos de ativo
 const tipos = getTiposAtivo();
 document.getElementById('f-tipo').innerHTML = '<option value="todos">Todos</option>' + tipos.map(function(t) { return '<option value="' + escHtml(t.codigo) + '">' + escHtml(t.nome) + '</option>'; }).join('');
+['f-depto', 'f-colab', 'f-tipo'].forEach(function(id, i) { const el = document.getElementById(id); if (el && selecionados[i]) el.value = selecionados[i]; });
 }
 function aplicarFiltrosRelatorioLogic(assets) {
 const search = currentFilters.search.toLowerCase();
@@ -2940,13 +2946,15 @@ const tipo = currentFilters.tipo;
 const status = currentFilters.status;
 const depto = currentFilters.depto;
 const colab = currentFilters.colab;
+const todasAlocacoes = getData(SK.allocations);
+const todosColaboradores = getData(SK.employees);
 return assets.filter(function(a) {
 if (search && ![a.uid, a.serial, a.model, a.brand].some(function(c) { return window.RelatoriosDomain.textoContem(c, search); })) return false;
 if (tipo !== 'todos' && a.type !== tipo) return false;
 if (status !== 'todos' && a.status !== status) return false;
 if (depto !== 'todos' || colab !== 'todos') {
-const alloc = getData(SK.allocations).find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
-const emp = alloc ? getData(SK.employees).find(function(e) { return e.id == alloc.employee_id; }) : null;
+const alloc = todasAlocacoes.find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
+const emp = alloc ? todosColaboradores.find(function(e) { return e.id == alloc.employee_id; }) : null;
 if (depto !== 'todos' && (!emp || emp.depto !== depto)) return false;
 if (colab !== 'todos' && (!alloc || alloc.employee_id != colab)) return false;
 }
@@ -4159,9 +4167,11 @@ function exportarExcel() {
 const assets = getData(SK.assets);
 const filtered = aplicarFiltrosRelatorioLogic(assets);
 const csv = [['UID', 'Tipo', 'Marca', 'Modelo', 'Serial', 'Colaborador', 'Departamento', 'Status', 'Valor']];
+const alocacoesCsv = getData(SK.allocations);
+const colaboradoresCsv = getData(SK.employees);
 filtered.forEach(function(a) {
-const alloc = getData(SK.allocations).find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
-const emp = alloc ? getData(SK.employees).find(function(e) { return e.id == alloc.employee_id; }) : null;
+const alloc = alocacoesCsv.find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
+const emp = alloc ? colaboradoresCsv.find(function(e) { return e.id == alloc.employee_id; }) : null;
 csv.push([a.uid, typeLabel(a.type), a.brand, a.model, a.serial, emp ? emp.name : '', emp ? emp.depto : '', STATUS_LABELS[a.status], a.valor || 0]);
 });
 const csvText = window.RelatoriosDomain.montarCsv(csv);
