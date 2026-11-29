@@ -21,41 +21,41 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 1 — Dados (escrever, não aplicar)
 
-- [ ] **T001** Migration M1: `is_admin()`, `cpf_valido(text)`, `telefone_br_valido(text)`.
+- [x] **T001** Migration M1: `is_admin()`, `cpf_valido(text)`, `telefone_br_valido(text)`.
   - Arquivo: `supabase/migrations/20261201100000_asset_manager_is_admin_e_validacoes.sql`
   - Pronto quando: as 3 funções existem com `search_path=''`, `execute` só para `authenticated`, e o cabeçalho traz propósito, ordem e reversão. (~45 min)
 
-- [ ] **T002** Migration M2: tabela `termos`, gatilho `termos_protege` (delete físico proibido exceto pela purga; assinado imutável, olhando o status e `termo_assinaturas`, com a única exceção de preencher `colaborador_id` nulo; exclusão lógica com motivo; valida CPF/telefone só se mudou), RLS (admin tudo; técnico lê não excluídos; colaborador lê os próprios não excluídos), visão `termos_dados_invalidos`, cópia idempotente do `app_state` sem apagar a origem, com vínculo automático do colaborador por e-mail quando o identificador não é UUID.
+- [x] **T002** Migration M2: tabela `termos`, gatilho `termos_protege` (delete físico proibido exceto pela purga; assinado imutável, olhando o status e `termo_assinaturas`, com a única exceção de preencher `colaborador_id` nulo; exclusão lógica com motivo; valida CPF/telefone só se mudou), RLS (admin tudo; técnico lê não excluídos; colaborador lê os próprios não excluídos), visão `termos_dados_invalidos`, cópia idempotente do `app_state` sem apagar a origem, com vínculo automático do colaborador por e-mail quando o identificador não é UUID.
   - Arquivo: `supabase/migrations/20261201100100_asset_manager_termos_tabela.sql`
   - Depende de: T001
   - Pronto quando: cobre FR01-FR04, FR08, FR09 e FR12; `retain_until = deleted_at + 5 anos`; reversão documentada. (~2,5 h)
 
-- [ ] **T003** Migration M3: tabela `asset_history_entries` (sem FK para o ativo), gatilho `historico_protege` (só admin altera; só campos permitidos; empilha versão em `versions`; exclusão lógica com motivo; **bloqueia excluir registro de alocação vigente** e registro ligado a termo assinado; delete físico só pela purga), RLS (staff lê tudo; usuário lê o histórico dos dispositivos que detém), cópia idempotente de `assetHistory`.
+- [x] **T003** Migration M3: tabela `asset_history_entries` (sem FK para o ativo), gatilho `historico_protege` (só admin altera; só campos permitidos; empilha versão em `versions`; exclusão lógica com motivo; **bloqueia excluir registro de alocação vigente** e registro ligado a termo assinado; delete físico só pela purga), RLS (staff lê tudo; usuário lê o histórico dos dispositivos que detém), cópia idempotente de `assetHistory`.
   - Arquivo: `supabase/migrations/20261201100200_asset_manager_historico_tabela.sql`
   - Depende de: T001
   - Pronto quando: cobre FR05, FR11 (estrutura), FR12 e a decisão 1; reversão documentada. (~2,5 h)
 
-- [ ] **T004** Migration M4: `notificacoes` (audiência `equipe`/`todos`/`usuario`) e `notificacao_leituras` (por usuário), RLS conforme `data-model.md` (INSERT liberado a qualquer autenticado para `audience='todos'` e `tipo='checklist'`), cópia idempotente de `notifications` (`estoque` → `equipe`; demais → `todos`; todas migram como não lidas).
+- [x] **T004** Migration M4: `notificacoes` (audiência `equipe`/`todos`/`usuario`) e `notificacao_leituras` (por usuário), RLS conforme `data-model.md` (INSERT liberado a qualquer autenticado para `audience='todos'` e `tipo='checklist'`), cópia idempotente de `notifications` (`estoque` → `equipe`; demais → `todos`; todas migram como não lidas).
   - Arquivo: `supabase/migrations/20261201100300_asset_manager_notificacoes_tabelas.sql`
   - Depende de: T001
   - Pronto quando: usuário comum não lê `audience='equipe'`, ainda lê `audience='todos'`, e o colaborador consegue gerar a notificação de ciência de checklist; leituras só do próprio usuário (FR06, FR07). (~1,5 h)
 
-- [ ] **T005** Migration M5: bucket privado `am-anexos` e políticas de `storage.objects` (leitura staff ou dono do termo; escrita staff; alterar/apagar só admin e nunca sob termo assinado). Limite de tamanho por arquivo e tipos MIME conforme a cota verificada pelo usuário (**preciso do valor do limite por arquivo**).
+- [x] **T005** Migration M5: bucket privado `am-anexos` e políticas de `storage.objects` (leitura staff ou dono do termo; escrita staff; alterar/apagar só admin e nunca sob termo assinado). Limite de tamanho por arquivo e tipos MIME conforme a cota verificada pelo usuário (**preciso do valor do limite por arquivo**).
   - Arquivo: `supabase/migrations/20261201100400_asset_manager_storage_anexos.sql`
   - Depende de: T001, T002
   - Pronto quando: cobre FR10; o limite de tamanho do arquivo está explícito no cabeçalho. (~1,5 h)
 
-- [ ] **T006** Migration M6: `purgar_excluidos()` (liga a variável local `asset_manager.purga` antes de deletar, para passar pelos gatilhos) e agendamento por `pg_cron` apenas se a extensão existir; nunca apaga termo assinado.
+- [x] **T006** Migration M6: `purgar_excluidos()` (liga a variável local `asset_manager.purga` antes de deletar, para passar pelos gatilhos) e agendamento por `pg_cron` apenas se a extensão existir; nunca apaga termo assinado.
   - Arquivo: `supabase/migrations/20261201100500_asset_manager_retencao_purga.sql`
   - Depende de: T002, T003
   - Pronto quando: a função só atinge `retain_until < now()` de registros excluídos logicamente e consegue de fato deletar (o gatilho a deixa passar). (~1,5 h)
 
-- [ ] **T007** Migration M7: tira `notifications` da escrita aberta do `app_state` e restringe a leitura de `termos`, `assetHistory` e `notifications` a `is_admin()` (backup). **Escrita agora, aplicação só em T036.**
+- [x] **T007** Migration M7: tira `notifications` da escrita aberta do `app_state` e restringe a leitura de `termos`, `assetHistory` e `notifications` a `is_admin()` (backup). **Escrita agora, aplicação só em T036.**
   - Arquivo: `supabase/migrations/20261201100600_asset_manager_app_state_fecha_colecoes.sql`
   - Depende de: T002, T003, T004
   - Pronto quando: o cabeçalho diz em letras claras "aplicar por último, depois de T035 e T034"; reversão recria as políticas de `20261129170000`. (~1 h)
 
-- [ ] **T008** Runbook de aplicação e reversão.
+- [x] **T008** Runbook de aplicação e reversão.
   - Arquivo: `supabase/README.md` (nova seção) e `supabase/tests/spec-006-rls.sql`
   - Depende de: T001-T007
   - Pronto quando: traz contagem antes/depois por coleção, ordem M1→M6 e depois M7, lista dos termos sem vínculo de colaborador, script SQL de RLS por perfil (técnico não edita/exclui; usuário só vê os seus termos e nenhuma notificação de equipe, mas vê as de `todos`; assinado recusa update e exclusão; delete físico recusado; purga consegue deletar vencidos) e script de paridade CPF/telefone. (~2,5 h)
