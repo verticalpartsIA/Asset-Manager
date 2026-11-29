@@ -60,6 +60,59 @@ export function removerAlertasResolvidos(lista, itemId) {
   return (lista || []).filter(function (n) { return !(n.type === 'estoque' && n.item_id === itemId); });
 }
 
+// ---------------------------------------------------------------------------
+// Estado por usuário (spec 006, FR07): lida e limpa valem só para quem marcou.
+// Leitura = { notificacao_id, user_id, lida_em, limpa_em }.
+// ---------------------------------------------------------------------------
+
+/** Público de uma notificação nova: só alertas de estoque são da equipe; o resto continua visível a todos. */
+export function audienciaDe(tipo) {
+  return TIPOS_GESTAO.indexOf(tipo) !== -1 ? 'equipe' : 'todos';
+}
+
+function leituraDe(leituras, id) {
+  return (leituras || []).find(function (l) { return l.notificacao_id === id; });
+}
+
+/** Lista que o usuário vê: visíveis ao perfil, sem as que ele limpou, com `read` conforme a leitura dele. */
+export function aplicarLeituras(lista, leituras, role) {
+  return notificacoesVisiveis(lista, role)
+    .filter(function (n) { const l = leituraDe(leituras, n.id); return !(l && l.limpa_em); })
+    .map(function (n) { const l = leituraDe(leituras, n.id); return Object.assign({}, n, { read: !!(l && l.lida_em) }); });
+}
+
+function upsertLeitura(leituras, id, userId, campos) {
+  const out = (leituras || []).slice();
+  const i = out.findIndex(function (l) { return l.notificacao_id === id; });
+  const base = i >= 0 ? out[i] : { notificacao_id: id, user_id: userId, lida_em: null, limpa_em: null };
+  const nova = Object.assign({}, base, campos);
+  if (i >= 0) out[i] = nova; else out.push(nova);
+  return out;
+}
+
+/** Marca como lidas as notificações indicadas, só para o usuário. */
+export function marcarLidas(leituras, ids, userId, agora) {
+  const quando = agora || new Date().toISOString();
+  return (ids || []).reduce(function (acc, id) {
+    const l = leituraDe(acc, id);
+    return l && l.lida_em ? acc : upsertLeitura(acc, id, userId, { lida_em: quando });
+  }, leituras || []);
+}
+
+/** "Limpar": esconde só para o usuário o que ele enxerga; não altera a lista compartilhada. */
+export function limparVisiveis(lista, leituras, role, userId, agora) {
+  const quando = agora || new Date().toISOString();
+  return notificacoesVisiveis(lista, role).reduce(function (acc, n) {
+    const l = leituraDe(acc, n.id);
+    return l && l.limpa_em ? acc : upsertLeitura(acc, n.id, userId, { limpa_em: quando, lida_em: (l && l.lida_em) || quando });
+  }, leituras || []);
+}
+
+/** Não lidas para o usuário (já considerando as que ele limpou). */
+export function contarNaoLidasUsuario(lista, leituras, role) {
+  return aplicarLeituras(lista, leituras, role).filter(function (n) { return !n.read; }).length;
+}
+
 if (typeof window !== 'undefined') {
   window.NotificacoesDomain = {
     TIPOS_GESTAO: TIPOS_GESTAO,
@@ -70,6 +123,8 @@ if (typeof window !== 'undefined') {
     marcarVisiveisLidas: marcarVisiveisLidas,
     removerVisiveis: removerVisiveis,
     devePublicarAlertaEstoque: devePublicarAlertaEstoque,
-    removerAlertasResolvidos: removerAlertasResolvidos
+    removerAlertasResolvidos: removerAlertasResolvidos,
+    audienciaDe: audienciaDe, aplicarLeituras: aplicarLeituras, marcarLidas: marcarLidas,
+    limparVisiveis: limparVisiveis, contarNaoLidasUsuario: contarNaoLidasUsuario
   };
 }

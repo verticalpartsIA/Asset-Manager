@@ -62,37 +62,37 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 2 — Domínio (`public/js/domain/`, funções puras)
 
-- [ ] **T009** `termos.js`: `podeEditarTermo` (só Administrador e só rascunho), `camposEditaveisTermo`, `aplicarEdicaoTermo` (devolve o termo novo e o par antes/depois para o Log), `podeExcluirTermo` (assinado → falso; só admin), `validarMotivoExclusao`, `termosVisiveis`, `marcarExcluido`.
+- [x] **T009** `termos.js`: `podeEditarTermo` (só Administrador e só rascunho), `camposEditaveisTermo`, `aplicarEdicaoTermo` (devolve o termo novo e o par antes/depois para o Log), `podeExcluirTermo` (assinado → falso; só admin), `validarMotivoExclusao`, `termosVisiveis`, `marcarExcluido`.
   - Arquivo: `public/js/domain/termos.js`
   - Pronto quando: exporta as funções, publica em `window.TermosDomain` e não quebra os testes atuais. (~1,5 h)
 
-- [ ] **T010** `historicoEdicao.js` (novo): `podeEditarRegistro`, `camposEditaveis`, `aplicarEdicao` (empilha versão, rejeita campo estrutural), `podeExcluirRegistro` (bloqueia alocação vigente e termo assinado), `materializarAutomaticos(alocacoes, chamados, existentes)` com ids determinísticos.
+- [x] **T010** `historicoEdicao.js` (novo): `podeEditarRegistro`, `camposEditaveis`, `aplicarEdicao` (empilha versão, rejeita campo estrutural), `podeExcluirRegistro` (bloqueia alocação vigente e termo assinado), `materializarAutomaticos(alocacoes, chamados, existentes)` com ids determinísticos.
   - Arquivo: `public/js/domain/historicoEdicao.js`
   - Pronto quando: publica em `window.HistoricoEdicaoDomain`. (~2 h)
 
-- [ ] **T011** `notificacoes.js`: `aplicarLeituras`, `marcarLidas`, `limparVisiveis`, `audienciaDe(tipo)` (`estoque` → `equipe`; demais → `todos`).
+- [x] **T011** `notificacoes.js`: `aplicarLeituras`, `marcarLidas`, `limparVisiveis`, `audienciaDe(tipo)` (`estoque` → `equipe`; demais → `todos`).
   - Arquivo: `public/js/domain/notificacoes.js`
   - Pronto quando: mantém as funções da Fase 1 funcionando. (~1 h)
 
-- [ ] **T012** `retencao.js` (novo): `calcularRetencao(deletedAt)` (+5 anos, trata 29/02) e `venceu(retainUntil, agora)`.
+- [x] **T012** `retencao.js` (novo): `calcularRetencao(deletedAt)` (+5 anos, trata 29/02) e `venceu(retainUntil, agora)`.
   - Arquivo: `public/js/domain/retencao.js`
   - Pronto quando: publica em `window.RetencaoDomain`. (~30 min)
 
 ## Fase 3 — Testes de domínio (`tests/domain/*.test.mjs`)
 
-- [ ] **T013** Testes de `termos.js` novos: edição só em rascunho e só admin (enviado e assinado recusados), antes/depois correto no Log, assinado nunca excluível, só admin exclui, motivo vazio recusado, colaborador vê só os seus e nunca os excluídos, `marcarExcluido` registra autor/data/motivo.
+- [x] **T013** Testes de `termos.js` novos: edição só em rascunho e só admin (enviado e assinado recusados), antes/depois correto no Log, assinado nunca excluível, só admin exclui, motivo vazio recusado, colaborador vê só os seus e nunca os excluídos, `marcarExcluido` registra autor/data/motivo.
   - Depende de: T009. Pronto quando: `npm test` verde. (~1,5 h)
 
-- [ ] **T014** `tests/domain/historicoEdicao.test.mjs`: campo estrutural rejeitado, versão empilhada, exclusão bloqueada (alocação vigente; termo assinado), materialização idempotente.
+- [x] **T014** `tests/domain/historicoEdicao.test.mjs`: campo estrutural rejeitado, versão empilhada, exclusão bloqueada (alocação vigente; termo assinado), materialização idempotente.
   - Depende de: T010. Pronto quando: `npm test` verde. (~1,5 h)
 
-- [ ] **T015** Testes de `notificacoes.js` novos: leituras por usuário, limpar não afeta outro usuário, usuário comum sem notificação de equipe e com as de `todos`, `audienciaDe`.
+- [x] **T015** Testes de `notificacoes.js` novos: leituras por usuário, limpar não afeta outro usuário, usuário comum sem notificação de equipe e com as de `todos`, `audienciaDe`.
   - Depende de: T011. Pronto quando: `npm test` verde. (~45 min)
 
-- [ ] **T016** `tests/domain/retencao.test.mjs`: 5 anos, 29/02, vencido e não vencido.
+- [x] **T016** `tests/domain/retencao.test.mjs`: 5 anos, 29/02, vencido e não vencido.
   - Depende de: T012. Pronto quando: `npm test` verde. (~30 min)
 
-- [ ] **T017** Casos compartilhados de CPF/telefone: mover a tabela de casos (incluindo os da issue #56) para `tests/fixtures/documentos-casos.json`, usada por `documentos.test.mjs` e referenciada no script SQL do runbook.
+- [x] **T017** Casos compartilhados de CPF/telefone: mover a tabela de casos (incluindo os da issue #56) para `tests/fixtures/documentos-casos.json`, usada por `documentos.test.mjs` e referenciada no script SQL do runbook.
   - Depende de: T008. Pronto quando: o mesmo conjunto roda em JS e está replicado no SQL. (~1 h)
 
 ## Fase 4 — Interface e integração

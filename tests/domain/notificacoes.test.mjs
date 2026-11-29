@@ -76,3 +76,58 @@ test('removerAlertasResolvidos tira só os alertas do item', () => {
   const r = removerAlertasResolvidos([estoque, outro, checklist], 'S1');
   assert.deepEqual(r.map(n => n.id), ['N3', 'N2']);
 });
+
+import {
+  audienciaDe, aplicarLeituras, marcarLidas, limparVisiveis, contarNaoLidasUsuario
+} from '../../public/js/domain/notificacoes.js';
+
+const n1 = { id: 'N1', type: 'estoque' };
+const n2 = { id: 'N2', type: 'checklist' };
+const n3 = { id: 'N3', type: 'sla' };
+const todas = [n1, n2, n3];
+
+test('audienciaDe: só estoque é da equipe; o resto é de todos', () => {
+  assert.equal(audienciaDe('estoque'), 'equipe');
+  assert.equal(audienciaDe('checklist'), 'todos');
+  assert.equal(audienciaDe('sla'), 'todos');
+  assert.equal(audienciaDe(undefined), 'todos');
+});
+
+test('aplicarLeituras: usuário comum não vê estoque e vê o resto como não lido', () => {
+  const r = aplicarLeituras(todas, [], 'user');
+  assert.deepEqual(r.map((n) => n.id), ['N2', 'N3']);
+  assert.ok(r.every((n) => n.read === false));
+});
+
+test('aplicarLeituras: aplica lida e esconde as limpas', () => {
+  const leituras = [
+    { notificacao_id: 'N2', user_id: 'u1', lida_em: '2026-01-01', limpa_em: null },
+    { notificacao_id: 'N3', user_id: 'u1', lida_em: '2026-01-01', limpa_em: '2026-01-02' }
+  ];
+  const r = aplicarLeituras(todas, leituras, 'admin');
+  assert.deepEqual(r.map((n) => [n.id, n.read]), [['N1', false], ['N2', true]]);
+});
+
+test('marcarLidas grava só as indicadas, sem duplicar nem mutar', () => {
+  const l0 = [];
+  const l1 = marcarLidas(l0, ['N1', 'N2'], 'u1', '2026-05-05T00:00:00.000Z');
+  assert.equal(l1.length, 2);
+  assert.equal(l0.length, 0);
+  const l2 = marcarLidas(l1, ['N1'], 'u1', '2027-01-01T00:00:00.000Z');
+  assert.equal(l2.length, 2);
+  assert.equal(l2.find((l) => l.notificacao_id === 'N1').lida_em, '2026-05-05T00:00:00.000Z');
+});
+
+test('limparVisiveis: usuário comum só limpa o que vê; o admin continua vendo tudo', () => {
+  const leiturasUser = limparVisiveis(todas, [], 'user', 'u1', '2026-05-05T00:00:00.000Z');
+  assert.deepEqual(leiturasUser.map((l) => l.notificacao_id).sort(), ['N2', 'N3']);
+  assert.equal(aplicarLeituras(todas, leiturasUser, 'user').length, 0);
+  // leituras são por usuário: o admin tem as dele, vazias
+  assert.equal(aplicarLeituras(todas, [], 'admin').length, 3);
+});
+
+test('contarNaoLidasUsuario considera perfil, lidas e limpas do usuário', () => {
+  const leituras = [{ notificacao_id: 'N2', user_id: 'u1', lida_em: 'x', limpa_em: null }];
+  assert.equal(contarNaoLidasUsuario(todas, leituras, 'admin'), 2);
+  assert.equal(contarNaoLidasUsuario(todas, leituras, 'user'), 1);
+});

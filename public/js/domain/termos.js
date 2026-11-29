@@ -4,6 +4,9 @@
  * A interface e a página pública de assinatura usam estas mesmas funções.
  */
 
+import { validarCpf, validarTelefoneBR } from './documentos.js';
+import { calcularRetencao } from './retencao.js';
+
 export const LIMITE_ITENS = 10;
 export const LIMITE_IMAGEM_BYTES = 5 * 1024 * 1024;
 export const LIMITE_IMAGENS_POR_TERMO = 20;
@@ -131,6 +134,106 @@ export function mensagemEnvio(nome, link, expiraEm) {
     link + ' — válido até ' + new Date(expiraEm).toLocaleDateString('pt-BR') + '.';
 }
 
+// ---------------------------------------------------------------------------
+// Edição, exclusão e visibilidade por perfil (spec 006). Perfis: 'admin' | 'tecnico' | 'user'.
+// A regra vale na interface e é reforçada no banco (RLS + gatilhos).
+// ---------------------------------------------------------------------------
+
+/** Campos de um termo em rascunho que o Administrador pode editar. O colaborador não troca (mexeria nas alocações). */
+export const CAMPOS_EDITAVEIS_TERMO = ['colaborador_documento', 'colaborador_telefone', 'itens', 'imagens'];
+
+/** Só o Administrador edita, e só termo em rascunho e não excluído (FR01, FR13). */
+export function podeEditarTermo(termo, perfil) {
+  return perfil === 'admin' && !!termo && termo.status === STATUS_TERMO.RASCUNHO && !termo.deleted_at;
+}
+
+export function camposEditaveisTermo(termo, perfil) {
+  return podeEditarTermo(termo, perfil) ? CAMPOS_EDITAVEIS_TERMO.slice() : [];
+}
+
+/**
+ * Aplica uma edição a um termo em rascunho. Devolve { ok, termo, antes, depois } (antes/depois só dos campos
+ * que mudaram, para o Log) ou { ok:false, erro }.
+ */
+export function aplicarEdicaoTermo(termo, mudancas, usuario, agora) {
+  const perfil = usuario && usuario.role;
+  if (!podeEditarTermo(termo, perfil)) {
+    return { ok: false, erro: 'Somente o Administrador edita, e só termo em rascunho.' };
+  }
+  const chaves = Object.keys(mudancas || {});
+  const proibida = chaves.find(function (k) { return CAMPOS_EDITAVEIS_TERMO.indexOf(k) === -1; });
+  if (proibida) return { ok: false, erro: 'O campo "' + proibida + '" não pode ser editado.' };
+
+  const antes = {};
+  const depois = {};
+  chaves.forEach(function (k) {
+    if (JSON.stringify(mudancas[k]) !== JSON.stringify(termo[k])) { antes[k] = termo[k]; depois[k] = mudancas[k]; }
+  });
+  if (!Object.keys(depois).length) return { ok: false, erro: 'Nada para alterar.' };
+
+  if ('colaborador_documento' in depois) {
+    const v = String(depois.colaborador_documento || '').trim();
+    if (v && !validarCpf(v)) return { ok: false, erro: 'CPF inválido' };
+    depois.colaborador_documento = v;
+  }
+  if ('colaborador_telefone' in depois) {
+    const v = String(depois.colaborador_telefone || '').trim();
+    if (v && !validarTelefoneBR(v).valido) return { ok: false, erro: 'Telefone inválido' };
+    depois.colaborador_telefone = v;
+  }
+  if ('itens' in depois) {
+    const r = validarItens(depois.itens);
+    if (!r.ok) return { ok: false, erro: r.erro };
+  }
+
+  const novo = Object.assign({}, termo, depois, {
+    editado_em: agora || new Date().toISOString(),
+    editado_por: usuario.name || ''
+  });
+  return { ok: true, termo: novo, antes: antes, depois: depois };
+}
+
+/** Admin exclui (logicamente) termo que não está assinado e ainda não foi excluído (FR01-FR03). */
+export function podeExcluirTermo(termo, perfil) {
+  return perfil === 'admin' && !!termo && termo.status !== STATUS_TERMO.ASSINADO && !termo.deleted_at;
+}
+
+export function validarMotivoExclusao(texto) {
+  const motivo = String(texto == null ? '' : texto).trim();
+  if (motivo.length < 3) return { ok: false, erro: 'Informe o motivo da exclusão.' };
+  return { ok: true, motivo: motivo };
+}
+
+/** Termo marcado como excluído: autor, data, motivo e retenção de 5 anos. Não muda o status. */
+export function marcarExcluido(termo, usuario, motivo, agora) {
+  const m = validarMotivoExclusao(motivo);
+  if (!m.ok) throw new Error(m.erro);
+  if (!podeExcluirTermo(termo, usuario && usuario.role)) throw new Error('Este termo não pode ser excluído.');
+  const quando = agora || new Date().toISOString();
+  return Object.assign({}, termo, {
+    deleted_at: quando,
+    deleted_by: (usuario && (usuario.employee_id || usuario.id)) || null,
+    deleted_by_nome: (usuario && usuario.name) || '',
+    delete_reason: m.motivo,
+    retain_until: calcularRetencao(quando)
+  });
+}
+
+/**
+ * Termos que o usuário enxerga: Administrador vê todos (inclusive excluídos); Técnico vê os não excluídos;
+ * Usuário vê só os não excluídos em que consta como colaborador (FR04).
+ */
+export function termosVisiveis(lista, usuario) {
+  const perfil = usuario && usuario.role;
+  const todos = Array.isArray(lista) ? lista : [];
+  if (perfil === 'admin') return todos.slice();
+  const ativos = todos.filter(function (t) { return !t.deleted_at; });
+  if (perfil === 'tecnico') return ativos;
+  const eu = usuario && (usuario.employee_id != null ? usuario.employee_id : usuario.id);
+  if (eu == null || eu === '') return [];
+  return ativos.filter(function (t) { return t.colaborador_id != null && String(t.colaborador_id) === String(eu); });
+}
+
 if (typeof window !== 'undefined') {
   window.TermosDomain = {
     LIMITE_ITENS: LIMITE_ITENS, STATUS_TERMO: STATUS_TERMO, ESTADOS_ITEM: ESTADOS_ITEM, VALIDADE_PADRAO_DIAS: VALIDADE_PADRAO_DIAS,
@@ -138,6 +241,9 @@ if (typeof window !== 'undefined') {
     ativosDisponiveisParaTermo: ativosDisponiveisParaTermo, validarImagem: validarImagem,
     calcularExpiracao: calcularExpiracao, estaExpirado: estaExpirado, gerarToken: gerarToken, hashToken: hashToken,
     renderizarTemplate: renderizarTemplate, listaEquipamentosTexto: listaEquipamentosTexto,
-    linkWhatsapp: linkWhatsapp, mensagemEnvio: mensagemEnvio
+    linkWhatsapp: linkWhatsapp, mensagemEnvio: mensagemEnvio,
+    CAMPOS_EDITAVEIS_TERMO: CAMPOS_EDITAVEIS_TERMO, podeEditarTermo: podeEditarTermo, camposEditaveisTermo: camposEditaveisTermo,
+    aplicarEdicaoTermo: aplicarEdicaoTermo, podeExcluirTermo: podeExcluirTermo, validarMotivoExclusao: validarMotivoExclusao,
+    marcarExcluido: marcarExcluido, termosVisiveis: termosVisiveis
   };
 }

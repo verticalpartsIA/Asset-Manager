@@ -80,3 +80,15 @@ test('normalizarE164 gera +55 e rejeita inválido', () => {
   assert.equal(normalizarE164('+55 11 91234-5678'), '+5511912345678');
   assert.equal(normalizarE164('(00) 91234-5678'), '');
 });
+
+// Mesma tabela de casos usada em supabase/tests/spec-006-rls.test.sql (paridade JS ↔ SQL)
+import { readFileSync } from 'node:fs';
+const casos = JSON.parse(readFileSync(new URL('../fixtures/documentos-casos.json', import.meta.url), 'utf8'));
+
+test('paridade: casos compartilhados de CPF', () => {
+  for (const c of casos.cpf) assert.equal(validarCpf(c.valor), c.valido, 'CPF ' + c.valor);
+});
+
+test('paridade: casos compartilhados de telefone', () => {
+  for (const c of casos.telefone) assert.equal(validarTelefoneBR(c.valor).valido, c.valido, 'Telefone ' + c.valor);
+});

@@ -74,3 +74,103 @@ test('link do WhatsApp normaliza telefone brasileiro', () => {
   assert.match(linkWhatsapp('(11) 98888-7777', 'oi'), /^https:\/\/wa\.me\/5511988887777\?text=oi$/);
   assert.equal(linkWhatsapp('', 'oi'), null);
 });
+
+import {
+  podeEditarTermo, camposEditaveisTermo, aplicarEdicaoTermo, podeExcluirTermo,
+  validarMotivoExclusao, marcarExcluido, termosVisiveis
+} from '../../public/js/domain/termos.js';
+
+const rascunho = {
+  id: 'T-1', status: 'rascunho', colaborador_id: 'u-c1', colaborador_nome: 'Cida',
+  colaborador_documento: '529.982.247-25', colaborador_telefone: '(11) 91234-5678',
+  itens: [{ asset_uid: 'VP-1', estado: 'bom', observacao: '' }], imagens: []
+};
+const admin = { role: 'admin', name: 'Ana', employee_id: 'u-a1' };
+
+test('edição: só Administrador e só termo em rascunho', () => {
+  assert.equal(podeEditarTermo(rascunho, 'admin'), true);
+  assert.equal(podeEditarTermo(rascunho, 'tecnico'), false);
+  assert.equal(podeEditarTermo(rascunho, 'user'), false);
+  for (const status of ['enviado', 'assinado', 'cancelado', 'expirado']) {
+    assert.equal(podeEditarTermo({ ...rascunho, status }, 'admin'), false, status);
+  }
+  assert.equal(podeEditarTermo({ ...rascunho, deleted_at: 'x' }, 'admin'), false);
+  assert.deepEqual(camposEditaveisTermo({ ...rascunho, status: 'enviado' }, 'admin'), []);
+  assert.ok(camposEditaveisTermo(rascunho, 'admin').includes('colaborador_documento'));
+});
+
+test('edição devolve termo novo e o par antes/depois só do que mudou', () => {
+  const r = aplicarEdicaoTermo(rascunho, { colaborador_telefone: '(21) 98888-7777', colaborador_documento: rascunho.colaborador_documento }, admin, '2026-11-29T10:00:00.000Z');
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.antes, { colaborador_telefone: '(11) 91234-5678' });
+  assert.deepEqual(r.depois, { colaborador_telefone: '(21) 98888-7777' });
+  assert.equal(r.termo.editado_por, 'Ana');
+  assert.equal(r.termo.editado_em, '2026-11-29T10:00:00.000Z');
+  assert.equal(rascunho.colaborador_telefone, '(11) 91234-5678'); // não muta
+});
+
+test('edição valida CPF, telefone e itens, e recusa campo não editável', () => {
+  assert.equal(aplicarEdicaoTermo(rascunho, { colaborador_documento: '123.456.789-00' }, admin).erro, 'CPF inválido');
+  assert.equal(aplicarEdicaoTermo(rascunho, { colaborador_telefone: '(00) 91234-5678' }, admin).erro, 'Telefone inválido');
+  assert.equal(aplicarEdicaoTermo(rascunho, { itens: [] }, admin).ok, false);
+  assert.match(aplicarEdicaoTermo(rascunho, { colaborador_nome: 'Outro' }, admin).erro, /não pode ser editado/);
+  assert.equal(aplicarEdicaoTermo(rascunho, { colaborador_telefone: rascunho.colaborador_telefone }, admin).erro, 'Nada para alterar.');
+});
+
+test('edição recusada para quem não é Administrador ou termo não é rascunho', () => {
+  assert.equal(aplicarEdicaoTermo(rascunho, { colaborador_telefone: '(21) 98888-7777' }, { role: 'tecnico' }).ok, false);
+  assert.equal(aplicarEdicaoTermo({ ...rascunho, status: 'enviado' }, { colaborador_telefone: '(21) 98888-7777' }, admin).ok, false);
+});
+
+test('edição aceita limpar CPF e telefone (campos opcionais)', () => {
+  const r = aplicarEdicaoTermo(rascunho, { colaborador_documento: '', colaborador_telefone: '' }, admin);
+  assert.equal(r.ok, true);
+  assert.equal(r.termo.colaborador_documento, '');
+});
+
+test('exclusão: só Administrador; assinado nunca; excluído não de novo', () => {
+  assert.equal(podeExcluirTermo(rascunho, 'admin'), true);
+  assert.equal(podeExcluirTermo({ ...rascunho, status: 'enviado' }, 'admin'), true);
+  assert.equal(podeExcluirTermo({ ...rascunho, status: 'cancelado' }, 'admin'), true);
+  assert.equal(podeExcluirTermo({ ...rascunho, status: 'assinado' }, 'admin'), false);
+  assert.equal(podeExcluirTermo(rascunho, 'tecnico'), false);
+  assert.equal(podeExcluirTermo(rascunho, 'user'), false);
+  assert.equal(podeExcluirTermo({ ...rascunho, deleted_at: 'x' }, 'admin'), false);
+});
+
+test('motivo da exclusão é obrigatório', () => {
+  assert.equal(validarMotivoExclusao('').ok, false);
+  assert.equal(validarMotivoExclusao('  ab ').ok, false);
+  assert.equal(validarMotivoExclusao(null).ok, false);
+  assert.deepEqual(validarMotivoExclusao('  duplicado  '), { ok: true, motivo: 'duplicado' });
+});
+
+test('marcarExcluido registra autor, data, motivo e retenção de 5 anos, sem mudar o status', () => {
+  const r = marcarExcluido(rascunho, admin, 'duplicado', '2026-11-29T10:00:00.000Z');
+  assert.equal(r.deleted_at, '2026-11-29T10:00:00.000Z');
+  assert.equal(r.deleted_by, 'u-a1');
+  assert.equal(r.delete_reason, 'duplicado');
+  assert.equal(r.retain_until, '2031-11-29T10:00:00.000Z');
+  assert.equal(r.status, 'rascunho');
+  assert.equal(rascunho.deleted_at, undefined);
+});
+
+test('marcarExcluido lança para motivo vazio, termo assinado e perfil sem permissão', () => {
+  assert.throws(() => marcarExcluido(rascunho, admin, ' '), /motivo/);
+  assert.throws(() => marcarExcluido({ ...rascunho, status: 'assinado' }, admin, 'x y z'), /não pode ser excluído/);
+  assert.throws(() => marcarExcluido(rascunho, { role: 'tecnico' }, 'x y z'), /não pode ser excluído/);
+});
+
+test('visibilidade: admin vê tudo, técnico não vê excluídos, usuário só os próprios não excluídos', () => {
+  const lista = [
+    rascunho,
+    { ...rascunho, id: 'T-2', colaborador_id: 'u-c2' },
+    { ...rascunho, id: 'T-3', deleted_at: '2026-01-01' },
+    { ...rascunho, id: 'T-4', colaborador_id: null }
+  ];
+  assert.equal(termosVisiveis(lista, admin).length, 4);
+  assert.deepEqual(termosVisiveis(lista, { role: 'tecnico' }).map((t) => t.id), ['T-1', 'T-2', 'T-4']);
+  assert.deepEqual(termosVisiveis(lista, { role: 'user', employee_id: 'u-c1' }).map((t) => t.id), ['T-1']);
+  assert.deepEqual(termosVisiveis(lista, { role: 'user' }), []);
+  assert.deepEqual(termosVisiveis(null, admin), []);
+});
