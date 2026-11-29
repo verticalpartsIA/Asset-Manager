@@ -31,7 +31,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Pronto quando: cobre FR01-FR04, FR08, FR09 e FR12; `retain_until = deleted_at + 5 anos`; reversão documentada. (~2,5 h)
 
 - [x] **T003** Migration M3: tabela `asset_history_entries` (sem FK para o ativo), gatilho `historico_protege` (só admin altera; só campos permitidos; empilha versão em `versions`; exclusão lógica com motivo; **bloqueia excluir registro de alocação vigente** e registro ligado a termo assinado; delete físico só pela purga), RLS (staff lê tudo; usuário lê o histórico dos dispositivos que detém), cópia idempotente de `assetHistory`.
-  - Arquivo: `supabase/migrations/20261201100200_asset_manager_historico_tabela.sql`
+  - Arquivo: `supabase/migrations/20261129213348_asset_manager_historico_tabela.sql`
   - Depende de: T001
   - Pronto quando: cobre FR05, FR11 (estrutura), FR12 e a decisão 1; reversão documentada. (~2,5 h)
 
@@ -169,7 +169,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 5 — Aplicação e validação
 
-- [ ] **T032** Aplicar M1→M6 em produção (**M1 (20261129200507) e M2 (20261129202627) aplicadas em 2026-11-29; faltam M3 a M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
+- [ ] **T032** Aplicar M1→M6 em produção (**M1 (20261129200507), M2 (20261129202627) e M3 (20261129213348) aplicadas em 2026-11-29; faltam M4 a M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
