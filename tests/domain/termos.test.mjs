@@ -174,3 +174,37 @@ test('visibilidade: admin vê tudo, técnico não vê excluídos, usuário só o
   assert.deepEqual(termosVisiveis(lista, { role: 'user' }), []);
   assert.deepEqual(termosVisiveis(null, admin), []);
 });
+
+
+test('termo excluído não bloqueia o ativo para um novo termo', () => {
+  const assets = [{ uid: 'VP-1', status: 'available' }];
+  const termo = { status: 'rascunho', itens: [{ asset_uid: 'VP-1' }] };
+  assert.equal(ativosDisponiveisParaTermo(assets, [], [termo]).length, 0);
+  assert.equal(ativosDisponiveisParaTermo(assets, [], [{ ...termo, deleted_at: '2026-11-29T10:00:00.000Z' }]).length, 1);
+});
+
+import { termosComDadosInvalidos, termosSemVinculo, ehUuid } from '../../public/js/domain/termos.js';
+
+test('termosComDadosInvalidos lista CPF/telefone fora do padrão e sinaliza assinado e editável', () => {
+  const lista = [
+    { id: 'A', status: 'rascunho', colaborador_nome: 'a', colaborador_documento: '123', colaborador_telefone: '(11) 91234-5678' },
+    { id: 'B', status: 'assinado', colaborador_nome: 'b', colaborador_documento: '529.982.247-25', colaborador_telefone: '(00) 91234-5678' },
+    { id: 'C', status: 'rascunho', colaborador_documento: '529.982.247-25', colaborador_telefone: '' },
+    { id: 'D', status: 'rascunho', colaborador_documento: '1', deleted_at: '2026-01-01' },
+    { id: 'E', status: 'enviado', colaborador_documento: '', colaborador_telefone: '' }
+  ];
+  const r = termosComDadosInvalidos(lista);
+  assert.deepEqual(r.map((x) => x.id), ['A', 'B']);
+  assert.deepEqual([r[0].cpf_invalido, r[0].telefone_invalido, r[0].editavel, r[0].assinado], [true, false, true, false]);
+  assert.deepEqual([r[1].cpf_invalido, r[1].telefone_invalido, r[1].editavel, r[1].assinado], [false, true, false, true]);
+  assert.deepEqual(termosComDadosInvalidos(null), []);
+});
+
+test('termosSemVinculo lista termos cujo colaborador não é um perfil (UUID), ignorando excluídos', () => {
+  const uuid = '11111111-1111-4111-8111-111111111111';
+  const lista = [{ id: 'A', colaborador_id: uuid }, { id: 'B', colaborador_id: 'E-7' }, { id: 'C', colaborador_id: null }, { id: 'D', colaborador_id: 'x', deleted_at: '2026-01-01' }];
+  assert.deepEqual(termosSemVinculo(lista).map((t) => t.id), ['B', 'C']);
+  assert.equal(ehUuid(uuid), true);
+  assert.equal(ehUuid('E-7'), false);
+  assert.equal(ehUuid(7), false);
+});

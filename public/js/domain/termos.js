@@ -54,6 +54,7 @@ export function ativosDisponiveisParaTermo(assets, allocations, termos) {
   (allocations || []).forEach(function (al) { if (al.status === 'active') alocados[al.asset_uid] = true; });
   const emTermo = {};
   (termos || []).forEach(function (t) {
+    if (t.deleted_at) return; // termo excluído (spec 006) já devolveu os equipamentos
     if (t.status === STATUS_TERMO.RASCUNHO || t.status === STATUS_TERMO.ENVIADO) {
       (t.itens || []).forEach(function (i) { emTermo[i.asset_uid] = true; });
     }
@@ -234,6 +235,36 @@ export function termosVisiveis(lista, usuario) {
   return ativos.filter(function (t) { return t.colaborador_id != null && String(t.colaborador_id) === String(eu); });
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function ehUuid(v) { return typeof v === 'string' && UUID_RE.test(v); }
+
+/**
+ * Termos (não excluídos) com CPF ou telefone fora do padrão, para o Administrador corrigir. Termo assinado fica
+ * sinalizado e não é editável; só rascunho se edita (os demais: cancelar e emitir outro).
+ */
+export function termosComDadosInvalidos(lista) {
+  const out = [];
+  (Array.isArray(lista) ? lista : []).forEach(function (t) {
+    if (!t || t.deleted_at) return;
+    const doc = String(t.colaborador_documento || '').trim();
+    const tel = String(t.colaborador_telefone || '').trim();
+    const cpfInvalido = !!doc && !validarCpf(doc);
+    const telefoneInvalido = !!tel && !validarTelefoneBR(tel).valido;
+    if (!cpfInvalido && !telefoneInvalido) return;
+    out.push({
+      id: t.id, colaborador_nome: t.colaborador_nome, status: t.status,
+      cpf_invalido: cpfInvalido, telefone_invalido: telefoneInvalido,
+      assinado: t.status === STATUS_TERMO.ASSINADO, editavel: t.status === STATUS_TERMO.RASCUNHO
+    });
+  });
+  return out;
+}
+
+/** Termos (não excluídos) cujo colaborador não está vinculado a um perfil: o dono não os vê em "Meus termos". */
+export function termosSemVinculo(lista) {
+  return (Array.isArray(lista) ? lista : []).filter(function (t) { return t && !t.deleted_at && !ehUuid(t.colaborador_id); });
+}
+
 if (typeof window !== 'undefined') {
   window.TermosDomain = {
     LIMITE_ITENS: LIMITE_ITENS, STATUS_TERMO: STATUS_TERMO, ESTADOS_ITEM: ESTADOS_ITEM, VALIDADE_PADRAO_DIAS: VALIDADE_PADRAO_DIAS,
@@ -244,6 +275,7 @@ if (typeof window !== 'undefined') {
     linkWhatsapp: linkWhatsapp, mensagemEnvio: mensagemEnvio,
     CAMPOS_EDITAVEIS_TERMO: CAMPOS_EDITAVEIS_TERMO, podeEditarTermo: podeEditarTermo, camposEditaveisTermo: camposEditaveisTermo,
     aplicarEdicaoTermo: aplicarEdicaoTermo, podeExcluirTermo: podeExcluirTermo, validarMotivoExclusao: validarMotivoExclusao,
-    marcarExcluido: marcarExcluido, termosVisiveis: termosVisiveis
+    marcarExcluido: marcarExcluido, termosVisiveis: termosVisiveis,
+    ehUuid: ehUuid, termosComDadosInvalidos: termosComDadosInvalidos, termosSemVinculo: termosSemVinculo
   };
 }

@@ -30,12 +30,15 @@
 <script type="module" src="./js/domain/stockAlert.js?v=20261129a"></script>
 <!-- Movimentação de ativos (issue #47) e Termos de responsabilidade (issue #46), testados em tests/domain/ -->
 <script type="module" src="./js/domain/movimentacao.js?v=20261129c"></script>
-<script type="module" src="./js/domain/termos.js?v=20261129a"></script>
+<script type="module" src="./js/domain/termos.js?v=20261201a"></script>
+<!-- Histórico editável e retenção (spec 006), testados em tests/domain/ -->
+<script type="module" src="./js/domain/historicoEdicao.js?v=20261201a"></script>
+<script type="module" src="./js/domain/retencao.js?v=20261201a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
 <!-- CPF e telefone (issue #56), testado em tests/domain/documentos.test.mjs -->
-<script type="module" src="./js/domain/documentos.js?v=20261129a"></script>
+<script type="module" src="./js/domain/documentos.js?v=20261201a"></script>
 <!-- Visibilidade e deduplicação de notificações (issue #55), testado em tests/domain/notificacoes.test.mjs -->
-<script type="module" src="./js/domain/notificacoes.js?v=20261129a"></script>
+<script type="module" src="./js/domain/notificacoes.js?v=20261201a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
 <script type="module" src="./js/domain/chamados.js?v=20261129c"></script>
 <script type="module" src="./js/domain/historicoImport.js?v=20261129c"></script>
@@ -1244,6 +1247,10 @@ Atualizar
 <div class="filter-field"><label for="termos-filtro-status">Status</label><select id="termos-filtro-status" onchange="renderTermos()"><option value="todos">Todos</option><option value="rascunho">Pendente de envio</option><option value="enviado">Enviado</option><option value="assinado">Assinado</option><option value="expirado">Expirado</option><option value="cancelado">Cancelado</option></select></div>
 <div class="filter-field" style="flex: 0 0 auto;"><button class="btn btn-primary" id="btn-novo-termo" onclick="abrirModalNovoTermo()">+ Novo termo</button> <button class="btn btn-outline" id="btn-modelo-termo" onclick="abrirModalModeloTermo()">Modelo do termo</button></div>
 </div>
+<div class="table-card" id="termos-correcoes" style="display: none; margin-bottom: 16px;">
+<div class="table-header-bar"><div class="table-title">Termos a corrigir</div><div class="table-count" id="termos-correcoes-info"></div></div>
+<div id="termos-correcoes-corpo" style="padding: 12px 16px; font-size: 13px;"></div>
+</div>
 <div class="table-card">
 <div class="table-header-bar"><div class="table-title">Termos emitidos</div><div class="table-count" id="termos-count-info"><strong>0</strong> termos</div></div>
 <table>
@@ -1866,6 +1873,31 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-dias">Validade do link (dias)</label><input type="number" id="termo-envio-dias" min="1" max="30" value="7"></div>
 <div id="termo-envio-aviso" role="alert" style="display: none; color: #b45309; font-size: 12px; margin-bottom: 8px;"></div>
 <div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-envio&#39;)">Cancelar</button><button class="btn btn-primary" onclick="confirmarEnvioTermo()">Gerar link e enviar</button></div>
+</div>
+</div>
+<!-- MODAL EDITAR TERMO (somente rascunho, somente Administrador; spec 006) -->
+<div id="modal-termo-editar" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-termo-editar&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Editar termo</div>
+<div class="modal-subtitle" id="termo-edit-sub"></div>
+<div class="form-grid" style="margin-bottom: 12px;">
+<div class="form-field"><label for="termo-edit-doc">CPF</label><input type="text" id="termo-edit-doc" placeholder="000.000.000-00" inputmode="numeric" autocomplete="off" maxlength="14" oninput="mascararCampoTermo('termo-edit-doc')" onblur="validarCpfTermo('termo-edit-doc')" aria-describedby="termo-edit-doc-erro"><div id="termo-edit-doc-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
+<div class="form-field"><label for="termo-edit-tel">Telefone / WhatsApp</label><input type="text" id="termo-edit-tel" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="off" maxlength="15" oninput="mascararCampoTermo('termo-edit-tel')" onblur="validarTelefoneTermo('termo-edit-tel')" aria-describedby="termo-edit-tel-erro"><div id="termo-edit-tel-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
+</div>
+<div class="modal-subtitle" style="font-size: 12px;">Só termos em rascunho podem ser editados. A alteração fica registrada no Log com o antes e o depois.</div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-editar&#39;)">Cancelar</button><button class="btn btn-primary" onclick="salvarEdicaoTermo()">Salvar alterações</button></div>
+</div>
+</div>
+<!-- MODAL EXCLUIR TERMO (exclusão lógica com motivo; spec 006) -->
+<div id="modal-termo-excluir" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-termo-excluir&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Excluir termo</div>
+<div class="modal-subtitle" id="termo-excluir-sub"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="termo-excluir-motivo">Motivo da exclusão <span class="required-mark">*</span></label><textarea id="termo-excluir-motivo" rows="3" placeholder="Ex.: termo emitido em duplicidade"></textarea></div>
+<div id="termo-excluir-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-excluir&#39;)">Cancelar</button><button class="btn btn-danger" onclick="confirmarExclusaoTermo()">Excluir termo</button></div>
 </div>
 </div>
 <!-- MODAL MODELO DO TERMO -->
@@ -2510,7 +2542,8 @@ document.getElementById('nav-ativos').style.display = 'flex';
 document.getElementById('nav-estoque').style.display = isUser ? 'none' : 'flex';
 document.getElementById('nav-colaboradores').style.display = isUser ? 'none' : 'flex';
 document.getElementById('nav-alocacoes').style.display = isUser ? 'none' : 'flex';
-document.getElementById('nav-termos').style.display = isUser ? 'none' : 'flex';
+document.getElementById('nav-termos').style.display = 'flex';
+const rotuloTermos = document.querySelector('#nav-termos span'); if (rotuloTermos) rotuloTermos.textContent = isUser ? 'Meus termos' : 'Termos';
 document.getElementById('nav-historico').style.display = isUser ? 'none' : 'flex';
 document.getElementById('nav-checklists').style.display = 'flex';
 document.getElementById('btn-tab-meus-chamados').style.display = isTecnico ? 'none' : 'inline-block';
@@ -2580,7 +2613,7 @@ const shell = document.querySelector('.app-shell');
 if (shell) shell.classList.toggle('sidebar-collapsed', collapsed === '1');
 }
 function showPage(pageName, btn, replaceRoute, skipRouteUpdate) {
-if (currentUser && currentUser.role === 'user' && pageName !== 'ativos' && pageName !== 'meus-dispositivos' && pageName !== 'suporte' && pageName !== 'checklists') {
+if (currentUser && currentUser.role === 'user' && pageName !== 'ativos' && pageName !== 'meus-dispositivos' && pageName !== 'suporte' && pageName !== 'checklists' && pageName !== 'termos') {
 showToast('Acesso restrito. Usuários comuns podem ver apenas seus ativos sob tutela e abrir chamados de suporte.');
 pageName = 'ativos';
 btn = document.getElementById('nav-ativos');
@@ -3548,26 +3581,87 @@ document.getElementById('btn-novo-termo').style.display = isAdmin ? '' : 'none';
 document.getElementById('btn-modelo-termo').style.display = isAdmin ? '' : 'none';
 const busca = (document.getElementById('termos-busca').value || '').toLowerCase();
 const filtro = document.getElementById('termos-filtro-status').value;
-let termos = getData(SK.termos).slice().sort(function(a, b) { return new Date(b.criado_em) - new Date(a.criado_em); });
+const selStatus = document.getElementById('termos-filtro-status');
+if (isAdmin && !selStatus.querySelector('option[value="excluidos"]')) selStatus.insertAdjacentHTML('beforeend', '<option value="excluidos">Excluídos</option>');
+let termos = window.TermosDomain.termosVisiveis(getData(SK.termos), currentUser).slice().sort(function(a, b) { return new Date(b.criado_em) - new Date(a.criado_em); });
+if (filtro === 'excluidos') termos = termos.filter(function(t) { return !!t.deleted_at; });
+else {
+termos = termos.filter(function(t) { return !t.deleted_at; });
 if (filtro !== 'todos') termos = termos.filter(function(t) { return t.status === filtro; });
+}
 if (busca) termos = termos.filter(function(t) { return (t.colaborador_nome || '').toLowerCase().indexOf(busca) !== -1; });
 document.getElementById('termos-count-info').innerHTML = '<strong>' + termos.length + '</strong> termos';
 const badge = { rascunho: 'maintenance', enviado: 'assigned', assinado: 'available', expirado: 'inactive', cancelado: 'discarded' };
 document.getElementById('termos-table-body').innerHTML = termos.map(function(t) {
 let acoes = '<button class="btn btn-outline btn-sm" onclick="baixarPdfTermo(\'' + t.id + '\')">PDF</button>';
-if (isAdmin) {
+if (isAdmin && !t.deleted_at) {
+if (window.TermosDomain.podeEditarTermo(t, 'admin')) acoes += ' <button class="btn btn-outline btn-sm" onclick="abrirEdicaoTermo(\'' + t.id + '\')">Editar</button>';
+if (window.TermosDomain.podeExcluirTermo(t, 'admin')) acoes += ' <button class="btn btn-danger-outline btn-sm" onclick="abrirExclusaoTermo(\'' + t.id + '\')">Excluir</button>';
 if (t.status === 'rascunho' || t.status === 'enviado' || t.status === 'expirado') acoes += ' <button class="btn btn-primary btn-sm" onclick="abrirEnvioTermo(\'' + t.id + '\')">' + (t.status === 'rascunho' ? 'Enviar' : 'Reenviar') + '</button>';
 if (t.status === 'rascunho' || t.status === 'enviado' || t.status === 'expirado') acoes += ' <button class="btn btn-danger-outline btn-sm" onclick="cancelarTermo(\'' + t.id + '\')">Cancelar</button>';
 }
 const exp = t.status === 'enviado' && t.expira_em ? '<div style="font-size: 10px; color: var(--text-muted);">válido até ' + new Date(t.expira_em).toLocaleDateString('pt-BR') + '</div>' : '';
-return '<tr><td class="uid-cell">' + escHtml(t.id) + '<div style="font-size: 10px; color: var(--text-muted);">modelo v' + escHtml(t.template_versao) + '</div></td><td><strong>' + escHtml(t.colaborador_nome) + '</strong></td><td>' + new Date(t.criado_em).toLocaleDateString('pt-BR') + '</td><td>' + (t.itens || []).length + '</td><td><span class="badge badge-' + (badge[t.status] || 'inactive') + '">' + termoStatusLabel(t.status) + '</span>' + exp + '</td><td>' + acoes + '</td></tr>';
+return '<tr><td class="uid-cell">' + escHtml(t.id) + '<div style="font-size: 10px; color: var(--text-muted);">modelo v' + escHtml(t.template_versao) + '</div></td><td><strong>' + escHtml(t.colaborador_nome) + '</strong></td><td>' + new Date(t.criado_em).toLocaleDateString('pt-BR') + '</td><td>' + (t.itens || []).length + '</td><td><span class="badge badge-' + (badge[t.status] || 'inactive') + '">' + termoStatusLabel(t.status) + '</span>' + (t.deleted_at ? ' <span class="badge badge-discarded" title="' + escHtml(t.delete_reason || '') + '">Excluído</span><div style="font-size: 10px; color: var(--text-muted);">' + escHtml(t.delete_reason || '') + ' — ' + new Date(t.deleted_at).toLocaleDateString('pt-BR') + '</div>' : '') + exp + '</td><td>' + acoes + '</td></tr>';
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum termo encontrado</td></tr>';
+renderCorrecoesTermos();
 sincronizarTermos();
+}
+// Administrador: termos com CPF/telefone fora do padrão e termos sem colaborador vinculado (spec 006).
+function renderCorrecoesTermos() {
+const box = document.getElementById('termos-correcoes');
+if (!box) return;
+if (!isAdminUser()) { box.style.display = 'none'; return; }
+const termos = getData(SK.termos);
+const invalidos = window.TermosDomain.termosComDadosInvalidos(termos);
+const semVinculo = window.TermosDomain.termosSemVinculo(termos);
+if (!invalidos.length && !semVinculo.length) { box.style.display = 'none'; return; }
+const ativos = getData(SK.employees).filter(function(e) { return e.status === 'active' && window.TermosDomain.ehUuid(String(e.id)); });
+let html = '';
+if (invalidos.length) {
+html += '<div style="font-weight: 600; margin-bottom: 6px;">CPF ou telefone fora do padrão (' + invalidos.length + ')</div>';
+html += invalidos.map(function(i) {
+const o = [i.cpf_invalido ? 'CPF' : '', i.telefone_invalido ? 'telefone' : ''].filter(Boolean).join(' e ');
+const acao = i.editavel ? '<button class="btn btn-outline btn-sm" onclick="abrirEdicaoTermo(\'' + i.id + '\')">Corrigir</button>'
+: (i.assinado ? '<span style="color: var(--text-muted);">assinado: não editável</span>' : '<span style="color: var(--text-muted);">cancele e emita outro termo</span>');
+return '<div style="display: flex; gap: 12px; align-items: center; padding: 4px 0;"><span style="flex: 1;">' + escHtml(i.id) + ' — ' + escHtml(i.colaborador_nome) + ': ' + o + ' inválido</span>' + acao + '</div>';
+}).join('');
+}
+if (semVinculo.length) {
+html += '<div style="font-weight: 600; margin: 10px 0 6px;">Sem colaborador vinculado (' + semVinculo.length + '): o colaborador não vê o termo em "Meus termos"</div>';
+html += semVinculo.map(function(t) {
+return '<div style="display: flex; gap: 8px; align-items: center; padding: 4px 0;"><span style="flex: 1;">' + escHtml(t.id) + ' — ' + escHtml(t.colaborador_nome) + '</span>' +
+'<select id="vinc-' + escHtml(t.id) + '" aria-label="Colaborador do termo ' + escHtml(t.id) + '"><option value="">Selecione...</option>' + ativos.map(function(e) { return '<option value="' + escHtml(e.id) + '">' + escHtml(e.name) + '</option>'; }).join('') + '</select>' +
+'<button class="btn btn-outline btn-sm" onclick="vincularColaboradorTermo(\'' + t.id + '\')">Vincular</button></div>';
+}).join('');
+}
+document.getElementById('termos-correcoes-info').innerHTML = '<strong>' + (invalidos.length + semVinculo.length) + '</strong> pendência(s)';
+document.getElementById('termos-correcoes-corpo').innerHTML = html;
+box.style.display = '';
+}
+async function vincularColaboradorTermo(id) {
+if (bloquearSeNaoAdmin()) return;
+const sel = document.getElementById('vinc-' + id);
+const colabId = sel ? sel.value : '';
+if (!colabId) { showToast('Selecione o colaborador.'); return; }
+const termos = getData(SK.termos);
+const t = termos.find(function(x) { return x.id === id; });
+if (!t) return;
+try {
+if (window.VP && VP.ready && VP.termoVincularColaborador) await VP.termoVincularColaborador(id, colabId);
+} catch (e) { showToast(mensagemRecusaServidor('vincular o colaborador')); console.warn(e); return; }
+t.colaborador_id = colabId;
+// O vínculo já foi gravado na coluna pelo servidor. Atualiza a cópia local e a base de comparação sem regravar o termo
+// (um termo assinado não aceita mudança no conteúdo, e o colaborador_id do details legado continuaria diferente).
+try { localStorage.setItem(SK.termos, JSON.stringify(termos)); } catch (e) {}
+if (window.VP && VP._baseline && Array.isArray(VP._baseline.termos)) VP._baseline.termos = VP._baseline.termos.map(function(b) { return b.id === id ? Object.assign({}, b, { colaborador_id: colabId }) : b; });
+addLog('Termo Vinculado', 'Termo ' + id + ' vinculado ao colaborador ' + (getData(SK.employees).find(function(e) { return String(e.id) === String(colabId); }) || {}).name + ' por ' + currentUser.name, 'alteracao');
+renderTermos();
+showToast('Colaborador vinculado.');
 }
 // Aplica assinatura / expiração registradas no servidor sobre os termos locais.
 async function sincronizarTermos() {
 if (_sincTermosEmAndamento || !isAdminUser()) return;
-const enviados = getData(SK.termos).filter(function(t) { return t.status === 'enviado'; });
+const enviados = getData(SK.termos).filter(function(t) { return t.status === 'enviado' && !t.deleted_at; });
 if (!enviados.length || !window.VP || !VP.termoAssinatura || !VP.ready) return;
 _sincTermosEmAndamento = true;
 try {
@@ -3699,14 +3793,15 @@ inp.style.borderColor = msg ? '#dc2626' : '';
 }
 function mascararCampoTermo(id) {
 const inp = document.getElementById(id);
-inp.value = id === 'termo-doc' ? window.DocumentosDomain.formatarCpf(inp.value) : window.DocumentosDomain.formatarTelefone(inp.value);
+inp.value = id.indexOf('-doc') !== -1 ? window.DocumentosDomain.formatarCpf(inp.value) : window.DocumentosDomain.formatarTelefone(inp.value);
 if (inp.getAttribute('aria-invalid') === 'true') erroCampoTermo(id, '');
 }
 // Campos continuam opcionais (como antes); se preenchidos, precisam ser válidos.
-function validarCpfTermo() {
-const v = document.getElementById('termo-doc').value.trim();
+function validarCpfTermo(id) {
+id = id || 'termo-doc';
+const v = document.getElementById(id).value.trim();
 const ok = !v || window.DocumentosDomain.validarCpf(v);
-erroCampoTermo('termo-doc', ok ? '' : 'CPF inválido');
+erroCampoTermo(id, ok ? '' : 'CPF inválido');
 return ok;
 }
 function validarTelefoneTermo(id) {
@@ -3933,6 +4028,94 @@ aplicarMovimentacao(est, [{ chave: SK.termos, valor: termos }]);
 addLog('Termo Cancelado', 'Termo ' + id + ' cancelado; alocações revertidas', 'alteracao');
 showToast('Termo cancelado e alocações revertidas.');
 renderTermos();
+}
+// ---- Editar e excluir termo (spec 006) ----
+let termoEmEdicao = null;
+let termoParaExcluir = null;
+function termoLogAntesDepois(campos) {
+const c = Object.assign({}, campos);
+if ('colaborador_documento' in c) c.colaborador_documento = window.DocumentosDomain.mascararCpf(c.colaborador_documento) || (c.colaborador_documento ? '(inválido)' : '(vazio)');
+return JSON.stringify(c); // CPF mascarado no Log (LGPD)
+}
+function abrirEdicaoTermo(id) {
+if (bloquearSeNaoAdmin()) return;
+const t = getData(SK.termos).find(function(x) { return x.id === id; });
+if (!t || !window.TermosDomain.podeEditarTermo(t, currentUser.role)) { showToast('Somente termos em rascunho podem ser editados.'); return; }
+termoEmEdicao = id;
+document.getElementById('termo-edit-sub').textContent = 'Termo ' + t.id + ' — ' + t.colaborador_nome;
+document.getElementById('termo-edit-doc').value = window.DocumentosDomain.formatarCpf(t.colaborador_documento || '');
+document.getElementById('termo-edit-tel').value = window.DocumentosDomain.formatarTelefone(t.colaborador_telefone || '');
+erroCampoTermo('termo-edit-doc', ''); erroCampoTermo('termo-edit-tel', '');
+document.getElementById('modal-termo-editar').classList.add('active');
+}
+function salvarEdicaoTermo() {
+if (bloquearSeNaoAdmin()) return;
+const termos = getData(SK.termos);
+const t = termos.find(function(x) { return x.id === termoEmEdicao; });
+if (!t) return;
+const r = window.TermosDomain.aplicarEdicaoTermo(t, {
+colaborador_documento: document.getElementById('termo-edit-doc').value.trim(),
+colaborador_telefone: document.getElementById('termo-edit-tel').value.trim()
+}, currentUser, new Date().toISOString());
+if (!r.ok) {
+if (r.erro === 'CPF inválido') erroCampoTermo('termo-edit-doc', r.erro);
+else if (r.erro === 'Telefone inválido') erroCampoTermo('termo-edit-tel', r.erro);
+else showToast(r.erro);
+return;
+}
+const tpl = getData(SK.termoTemplates).find(function(x) { return x.versao === r.termo.template_versao; }) || termoTemplateVigente();
+r.termo.texto = termoTextoRenderizado(r.termo, tpl);
+saveData(SK.termos, termos.map(function(x) { return x.id === t.id ? r.termo : x; }));
+addLog('Termo Editado', 'Termo ' + t.id + ' editado por ' + currentUser.name + '. Antes: ' + termoLogAntesDepois(r.antes) + ' Depois: ' + termoLogAntesDepois(r.depois), 'alteracao');
+fecharModal('modal-termo-editar');
+renderTermos();
+showToast('Termo atualizado.');
+}
+function abrirExclusaoTermo(id) {
+if (bloquearSeNaoAdmin()) return;
+const t = getData(SK.termos).find(function(x) { return x.id === id; });
+if (!t || !window.TermosDomain.podeExcluirTermo(t, currentUser.role)) { showToast('Este termo não pode ser excluído (termo assinado nunca é excluído).'); return; }
+termoParaExcluir = id;
+document.getElementById('termo-excluir-sub').textContent = 'Termo ' + t.id + ' — ' + t.colaborador_nome + '. Os equipamentos voltam a ficar disponíveis (alocações revertidas), os links de assinatura são invalidados e o termo some da lista; fica guardado por 5 anos, consultável pelo Administrador em "Excluídos".';
+document.getElementById('termo-excluir-motivo').value = '';
+document.getElementById('termo-excluir-erro').style.display = 'none';
+document.getElementById('modal-termo-excluir').classList.add('active');
+}
+async function confirmarExclusaoTermo() {
+if (bloquearSeNaoAdmin()) return;
+const erroEl = document.getElementById('termo-excluir-erro');
+const v = window.TermosDomain.validarMotivoExclusao(document.getElementById('termo-excluir-motivo').value);
+if (!v.ok) { erroEl.textContent = v.erro; erroEl.style.display = 'block'; return; }
+const termos = getData(SK.termos);
+const t = termos.find(function(x) { return x.id === termoParaExcluir; });
+if (!t || !window.TermosDomain.podeExcluirTermo(t, currentUser.role)) { showToast('Este termo não pode ser excluído.'); return; }
+const estAntes = estadoMovimentacao(); // para desfazer se o servidor recusar
+try {
+if (window.VP && VP.termoAssinatura && VP.ready) await VP.termoAssinatura.cancelarPendentes(t.id); // invalida links pendentes
+const est = reverterAlocacoesDoTermo(estadoMovimentacao(), t, 'Termo ' + t.id + ' excluído; alocação revertida.');
+const excluido = window.TermosDomain.marcarExcluido(t, currentUser, v.motivo, new Date().toISOString());
+aplicarMovimentacao(est, [{ chave: SK.termos, valor: termos.map(function(x) { return x.id === t.id ? excluido : x; }) }]);
+} catch (e) { showToast(e.message || 'Não foi possível excluir o termo.'); return; }
+// Se o servidor recusar a gravação, desfaz tudo (devolução incluída) em vez de deixar equipamentos devolvidos sem termo excluído.
+if (window.VP && VP.enabled && VP.ready && VP.whenSaved) {
+const resultados = await VP.whenSaved();
+if ((resultados || []).some(function(r) { return r === false; })) {
+aplicarMovimentacao(estAntes, [{ chave: SK.termos, valor: termos }]);
+fecharModal('modal-termo-excluir');
+renderTermos();
+showToast(mensagemRecusaServidor('excluir o termo'));
+return;
+}
+}
+addLog('Termo Excluído', 'Termo ' + t.id + ' excluído por ' + currentUser.name + '. Motivo: ' + v.motivo, 'exclusao');
+fecharModal('modal-termo-excluir');
+renderTermos();
+if (document.getElementById('page-alocacoes').classList.contains('active')) renderAlocacoes();
+showToast('Termo excluído. Fica guardado por 5 anos.');
+}
+// Recusa do servidor por permissão/regra: mensagem clara e o estado local é desfeito por quem chamou.
+function mensagemRecusaServidor(acao) {
+return 'O servidor recusou ao ' + acao + '. Nada foi alterado. Atualize a página e confirme seu perfil de acesso.';
 }
 // PDF do termo (com evidências da assinatura quando assinado).
 async function baixarPdfTermo(id) {

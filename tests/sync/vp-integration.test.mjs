@@ -16,12 +16,12 @@ function criarAmbiente(respostas) {
     ['select', 'eq', 'in', 'range', 'maybeSingle', 'single', 'order', 'limit'].forEach(function (m) {
       c[m] = function () { if (m === 'select' && estado.op === 'select') estado.args = arguments; return c; };
     });
-    c.upsert = function (payload) { estado.op = 'upsert'; estado.args = payload; return c; };
+    c.upsert = function (payload, opts) { estado.op = 'upsert'; estado.args = payload; estado.opts = opts; return c; };
     c.insert = function (payload) { estado.op = 'insert'; estado.args = payload; return c; };
     c.update = function (payload) { estado.op = 'update'; estado.args = payload; return c; };
     c.delete = function () { estado.op = 'delete'; return c; };
     c.then = function (ok, ko) {
-      chamadas.push({ tabela: estado.tabela, op: estado.op, args: estado.args });
+      chamadas.push({ tabela: estado.tabela, op: estado.op, args: estado.args, opts: estado.opts });
       let r;
       try { r = respostas(estado.tabela, estado.op, estado.args) || { data: null, error: null }; } catch (e) { return Promise.reject(e).then(ok, ko); }
       return Promise.resolve(r).then(ok, ko);
@@ -92,7 +92,7 @@ test('save (app_state): erro ao ler a cópia do servidor aborta e NÃO sobrescre
     if (t === 'app_state' && op === 'select') return { data: null, error: { message: 'timeout', code: '57014' } };
     return { data: null, error: null };
   });
-  const r = await amb.VP.save('am_notifications', TICKETS);
+  const r = await amb.VP.save('am_supplies', TICKETS);
   assert.equal(r, false);
   assert.equal(amb.VP._saveErr, true);
   assert.equal(amb.chamadas.some(function (c) { return c.op === 'upsert'; }), false);
@@ -104,7 +104,7 @@ test('save (app_state): erro no upsert vira falha (antes aparecia "Sincronizado"
     if (t === 'app_state' && op === 'upsert') return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
     return { data: null, error: null };
   });
-  const r = await amb.VP.save('am_notifications', TICKETS);
+  const r = await amb.VP.save('am_supplies', TICKETS);
   assert.equal(r, false);
   assert.equal(amb.VP._saveErr, true);
 });
@@ -115,7 +115,7 @@ test('save (app_state): sucesso devolve true e limpa o erro', async () => {
     return { data: null, error: null };
   });
   amb.VP._saveErr = true;
-  const r = await amb.VP.save('am_notifications', TICKETS);
+  const r = await amb.VP.save('am_supplies', TICKETS);
   assert.equal(r, true);
   assert.equal(amb.VP._saveErr, false);
 });
@@ -148,7 +148,7 @@ test('whenSaved devolve o resultado de cada gravação', async () => {
     if (t === 'app_state' && op === 'upsert') return { data: null, error: null };
     return { data: [], error: null };
   });
-  amb.VP._pending.push(amb.VP.save('am_notifications', TICKETS));
+  amb.VP._pending.push(amb.VP.save('am_supplies', TICKETS));
   amb.VP._pending.push(Promise.resolve(false));
   const res = await amb.VP.whenSaved();
   assert.deepEqual(Array.from(res), [true, false]);
@@ -224,9 +224,9 @@ const tick = function () { return new Promise(function (r) { setTimeout(r, 5); }
 test('fila: duas gravações da mesma coleção nunca correm em paralelo', async () => {
   const c = comporta();
   const amb = await iniciar(c.respostas);
-  const p1 = amb.VP.save('am_notifications', [{ id: 'TK-001' }]);
+  const p1 = amb.VP.save('am_supplies', [{ id: 'TK-001' }]);
   await tick();
-  const p2 = amb.VP.save('am_notifications', [{ id: 'TK-001' }, { id: 'TK-002' }]);
+  const p2 = amb.VP.save('am_supplies', [{ id: 'TK-001' }, { id: 'TK-002' }]);
   await tick();
   assert.equal(c.portas.length, 1, 'a segunda só começa depois da primeira');
   c.portas[0]();
@@ -240,10 +240,10 @@ test('fila: duas gravações da mesma coleção nunca correm em paralelo', async
 test('fila: gravações que chegam durante uma em andamento são unificadas na mais recente', async () => {
   const c = comporta();
   const amb = await iniciar(c.respostas);
-  const p1 = amb.VP.save('am_notifications', [{ id: 'A' }]);
+  const p1 = amb.VP.save('am_supplies', [{ id: 'A' }]);
   await tick();
-  const p2 = amb.VP.save('am_notifications', [{ id: 'A' }, { id: 'B' }]);
-  const p3 = amb.VP.save('am_notifications', [{ id: 'A' }, { id: 'B' }, { id: 'C' }]);
+  const p2 = amb.VP.save('am_supplies', [{ id: 'A' }, { id: 'B' }]);
+  const p3 = amb.VP.save('am_supplies', [{ id: 'A' }, { id: 'B' }, { id: 'C' }]);
   await tick();
   c.portas[0]();
   await tick();
@@ -257,8 +257,8 @@ test('fila: gravações que chegam durante uma em andamento são unificadas na m
 test('fila: coleções diferentes continuam em paralelo', async () => {
   const c = comporta();
   const amb = await iniciar(c.respostas);
-  const pa = amb.VP.save('am_notifications', [{ id: 'TK-1' }]);
-  const pb = amb.VP.save('am_asset_history', [{ id: 'H1' }]);
+  const pa = amb.VP.save('am_supplies', [{ id: 'TK-1' }]);
+  const pb = amb.VP.save('am_cargos', [{ id: 'C1' }]);
   await tick();
   assert.equal(c.portas.length, 2);
   assert.equal(c.max(), 2);
@@ -273,8 +273,8 @@ test('fila: uma gravação que falha não trava as seguintes', async () => {
     if (t === 'app_state' && op === 'upsert') { n++; return n === 1 ? { data: null, error: { message: 'x', code: '500' } } : { data: null, error: null }; }
     return { data: null, error: null };
   });
-  const r1 = await amb.VP.save('am_notifications', [{ id: 'A' }]);
-  const r2 = await amb.VP.save('am_notifications', [{ id: 'A' }]);
+  const r1 = await amb.VP.save('am_supplies', [{ id: 'A' }]);
+  const r2 = await amb.VP.save('am_supplies', [{ id: 'A' }]);
   assert.equal(r1, false);
   assert.equal(r2, true);
 });
@@ -525,4 +525,155 @@ test('Lote 6: artigos iniciais (servidor vazio) ficam no cache e sobem uma vez q
   await new Promise(function (r) { setTimeout(r, 20); });
   assert.deepEqual(JSON.parse(amb.armazenamento.am_articles), [{ id: 'kb1', title: 'Padrão' }]);
   assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'articles' && (c.op === 'upsert' || c.op === 'insert'); }), true);
+});
+
+// ---------------------------------------------------------------------------
+// Spec 006: termos, histórico e notificações por registro (com plano B no app_state)
+// ---------------------------------------------------------------------------
+const UUID_C1 = '11111111-1111-4111-8111-111111111111';
+const AUSENTE = { data: null, error: { code: 'PGRST205', message: 'Could not find the table' } };
+
+test('Spec 006: sem a tabela de termos o app segue no app_state, como antes (código pode ir ao ar antes da migration)', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'termos') return AUSENTE;
+    if (t === 'app_state' && op === 'select') return { data: [{ collection: 'termos', data: [{ id: 'T-1', status: 'rascunho' }] }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.equal(amb.VP._loadErr, false);
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_termos), [{ id: 'T-1', status: 'rascunho' }]);
+  amb.chamadas.length = 0;
+  const r = await amb.VP.save('am_termos', [{ id: 'T-1', status: 'rascunho' }, { id: 'T-2', status: 'rascunho' }]);
+  assert.equal(r, true);
+  assert.equal(amb.chamadas.some((c) => c.tabela === 'termos'), false);
+  assert.equal(amb.chamadas.some((c) => c.tabela === 'app_state' && c.op === 'upsert'), true);
+});
+
+test('Spec 006: tabela criada mas ainda sem a cópia dos dados NÃO apaga o que está no app_state', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'termos') return { data: [], error: null };
+    if (t === 'app_state' && op === 'select') return { data: [{ collection: 'termos', data: [{ id: 'T-1', status: 'enviado' }] }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_termos), [{ id: 'T-1', status: 'enviado' }]);
+  amb.chamadas.length = 0;
+  await amb.VP.save('am_termos', [{ id: 'T-1', status: 'enviado' }, { id: 'T-2', status: 'rascunho' }]);
+  assert.equal(amb.chamadas.some((c) => c.tabela === 'termos'), false); // segue no app_state enquanto a cópia não existe
+});
+
+test('Spec 006: loadAll lê termos da tabela e a coluna colaborador_id manda sobre o details', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'termos') return { data: [{ details: { id: 'T-1', colaborador_id: 'E-7', status: 'assinado' }, colaborador_id: UUID_C1 }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_termos), [{ id: 'T-1', colaborador_id: UUID_C1, status: 'assinado' }]);
+});
+
+test('Spec 006: termo novo vai por INSERT; exclusão lógica vai por upsert com deleted_at e motivo; remoção local nunca vira DELETE', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  const novo = { id: 'T-1', status: 'rascunho', colaborador_id: UUID_C1 };
+  assert.equal(await amb.VP.save('am_termos', [novo]), true);
+  const ins = amb.chamadas.find((c) => c.tabela === 'termos' && c.op === 'insert');
+  assert.ok(ins);
+  assert.equal(ins.args[0].colaborador_id, UUID_C1);
+  assert.equal('deleted_at' in ins.args[0], false);
+  amb.chamadas.length = 0;
+  const excluido = Object.assign({}, novo, { deleted_at: '2026-11-29T10:00:00.000Z', delete_reason: 'duplicado' });
+  assert.equal(await amb.VP.save('am_termos', [excluido]), true);
+  const up = amb.chamadas.find((c) => c.tabela === 'termos' && c.op === 'upsert');
+  assert.equal(up.args[0].deleted_at, '2026-11-29T10:00:00.000Z');
+  assert.equal(up.args[0].delete_reason, 'duplicado');
+  amb.chamadas.length = 0;
+  assert.equal(await amb.VP.save('am_termos', []), true); // sumiu da lista local
+  assert.equal(amb.chamadas.some((c) => c.op === 'delete'), false);
+});
+
+test('Spec 006: histórico — metadados do servidor viram _chaves, e não voltam no details; exclusão lógica envia deleted_at', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'asset_history_entries') return { data: [{ details: { id: 'H1', asset_uid: 'VP-1', parecer: 'p' }, edited_at: '2026-11-30T10:00:00Z', edited_by: UUID_C1, versions: [{ parecer: 'antigo' }], deleted_at: null, delete_reason: null }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  const lido = JSON.parse(amb.armazenamento.am_asset_history)[0];
+  assert.equal(lido._edited_at, '2026-11-30T10:00:00Z');
+  assert.equal(lido._versions.length, 1);
+  amb.chamadas.length = 0;
+  const alterado = Object.assign({}, lido, { parecer: 'novo' });
+  assert.equal(await amb.VP.save('am_asset_history', [alterado]), true);
+  const up = amb.chamadas.find((c) => c.tabela === 'asset_history_entries' && c.op === 'upsert');
+  assert.equal(up.args[0].details.parecer, 'novo');
+  assert.equal(Object.keys(up.args[0].details).some((k) => k.charAt(0) === '_'), false);
+  amb.chamadas.length = 0;
+  const excluido = Object.assign({}, alterado, { _deleted_at: '2026-12-01T10:00:00Z', _delete_reason: 'engano' });
+  await amb.VP.save('am_asset_history', [excluido]);
+  const up2 = amb.chamadas.find((c) => c.tabela === 'asset_history_entries' && c.op === 'upsert');
+  assert.equal(up2.args[0].deleted_at, '2026-12-01T10:00:00Z');
+  assert.equal(up2.args[0].delete_reason, 'engano');
+});
+
+test('Spec 006: notificações — público por tipo; colaborador não tenta DELETE ao limpar a lista local', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  await amb.VP.loadAll();
+  amb.VP.session.role = 'user';
+  amb.chamadas.length = 0;
+  const chk = { id: 'N-1', type: 'checklist', title: 'x' };
+  assert.equal(await amb.VP.save('am_notifications', [chk]), true);
+  const ins = amb.chamadas.find((c) => c.tabela === 'notificacoes' && c.op === 'insert');
+  assert.equal(ins.args[0].audience, 'todos');
+  assert.equal(ins.args[0].tipo, 'checklist');
+  amb.chamadas.length = 0;
+  assert.equal(await amb.VP.save('am_notifications', []), true);
+  assert.equal(amb.chamadas.some((c) => c.op === 'delete'), false);
+});
+
+test('Spec 006: notificação de estoque grava com público "equipe"; staff remove alerta resolvido', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  await amb.VP.save('am_notifications', [{ id: 'N-9', type: 'estoque' }]);
+  assert.equal(amb.chamadas.find((c) => c.tabela === 'notificacoes' && c.op === 'insert').args[0].audience, 'equipe');
+  amb.chamadas.length = 0;
+  await amb.VP.save('am_notifications', []);
+  assert.equal(amb.chamadas.some((c) => c.tabela === 'notificacoes' && c.op === 'delete'), true);
+});
+
+test('Spec 006: leituras por usuário — carrega e grava só as linhas alteradas do próprio usuário', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'notificacao_leituras') return { data: [{ notificacao_id: 'N-1', user_id: 'u1', lida_em: '2026-01-01', limpa_em: null }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  const lidas = await amb.VP.leituras.carregar();
+  assert.equal(lidas.length, 1);
+  amb.chamadas.length = 0;
+  const lista = lidas.concat([{ notificacao_id: 'N-2', user_id: 'u1', lida_em: '2026-02-02', limpa_em: null }, { notificacao_id: 'N-3', user_id: 'outro', lida_em: 'x', limpa_em: null }]);
+  assert.equal(await amb.VP.leituras.gravar(lista), true);
+  const up = amb.chamadas.find((c) => c.tabela === 'notificacao_leituras' && c.op === 'upsert');
+  assert.deepEqual(up.args.map((l) => l.notificacao_id), ['N-2']); // N-1 não mudou; N-3 é de outro usuário
+  assert.equal(up.opts.onConflict, 'notificacao_id,user_id');
+  amb.chamadas.length = 0;
+  assert.equal(await amb.VP.leituras.gravar(lista), true); // nada mudou desde a última gravação
+  assert.equal(amb.chamadas.length, 0);
+});
+
+test('Spec 006: leituras indisponíveis quando a tabela de notificações não existe', async () => {
+  const amb = await iniciar(function (t) { return t === 'notificacoes' ? AUSENTE : { data: [], error: null }; });
+  await amb.VP.loadAll();
+  assert.equal(amb.VP.leituras.disponivel(), false);
+  assert.equal(await amb.VP.leituras.carregar(), null);
+});
+
+test('Spec 006: materializar histórico usa upsert que ignora duplicados', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  assert.equal(await amb.VP.historicoMaterializar([{ id: 'AUTO-AL-1', asset_uid: 'VP-1', origem: 'sistema' }]), true);
+  const up = amb.chamadas.find((c) => c.tabela === 'asset_history_entries' && c.op === 'upsert');
+  assert.equal(up.opts.ignoreDuplicates, true);
+  assert.equal(up.opts.onConflict, 'id');
+  assert.equal(up.args[0].id, 'AUTO-AL-1');
 });

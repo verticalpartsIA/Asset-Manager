@@ -97,42 +97,42 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 4 — Interface e integração
 
-- [ ] **T018** `PROMOTED.termos` (`termoToDb`, `autoritativa`, `semPlanoB`, `novosComInsert`) com tolerância a tabela ausente.
+- [x] **T018** `PROMOTED.termos` (`termoToDb`, `autoritativa`, `semPlanoB`, `novosComInsert`) com tolerância a tabela ausente.
   - Arquivo: `public/vp-integration.js`
   - Depende de: T002, T009
   - Pronto quando: sem a tabela no banco o app segue local sem alarme. (~1,5 h)
 
-- [ ] **T019** `PROMOTED.assetHistory` → `asset_history_entries`.
+- [x] **T019** `PROMOTED.assetHistory` → `asset_history_entries`.
   - Arquivo: `public/vp-integration.js`
   - Depende de: T003, T010
   - Pronto quando: idem T018. (~1 h)
 
-- [ ] **T020** `PROMOTED.notifications` → `notificacoes` + carga e gravação de `notificacao_leituras`.
+- [x] **T020** `PROMOTED.notifications` → `notificacoes` + carga e gravação de `notificacao_leituras`.
   - Arquivo: `public/vp-integration.js`
   - Depende de: T004, T011
   - Pronto quando: "lida" e "limpar" gravam só nas leituras do usuário. (~2 h)
 
-- [ ] **T021** Proteção no `savePromoted`: para `termos` e `assetHistory`, itens removidos do array **nunca** viram `delete` (exclusão é `update` de `deleted_*`); registra aviso.
+- [x] **T021** Proteção no `savePromoted`: para `termos` e `assetHistory`, itens removidos do array **nunca** viram `delete` (exclusão é `update` de `deleted_*`); registra aviso.
   - Arquivo: `public/vp-integration.js`
   - Depende de: T018, T019
   - Pronto quando: simular remoção local não gera DELETE. (~45 min)
 
-- [ ] **T022** Termos, **excluir** (somente Administrador, via domínio): modal com motivo obrigatório; ao confirmar, devolver equipamentos (`reverterAlocacoesDoTermo` + `aplicarAtomicamente`), marcar excluído e gravar Log e Histórico. **Se a marcação falhar, desfazer a devolução** (compensação).
+- [x] **T022** Termos, **excluir** (somente Administrador, via domínio): modal com motivo obrigatório; ao confirmar, devolver equipamentos (`reverterAlocacoesDoTermo` + `aplicarAtomicamente`), marcar excluído e gravar Log e Histórico. **Se a marcação falhar, desfazer a devolução** (compensação).
   - Arquivo: `public/index.html`
   - Depende de: T009, T018
   - Pronto quando: termo rascunho/enviado excluído devolve os equipamentos; falha na gravação do termo não deixa equipamentos devolvidos sem o termo excluído; termo assinado não mostra o botão. (~4,5 h)
 
-- [ ] **T023** Termos, **editar** (somente Administrador, só rascunho): modal de edição com os campos de `camposEditaveisTermo`, validação de CPF/telefone, e Log com antes e depois.
+- [x] **T023** Termos, **editar** (somente Administrador, só rascunho): modal de edição com os campos de `camposEditaveisTermo`, validação de CPF/telefone, e Log com antes e depois.
   - Arquivo: `public/index.html`
   - Depende de: T009, T018
   - Pronto quando: rascunho editável grava a mudança e o Log com antes/depois; termo enviado ou assinado não mostra o botão e a edição direta é recusada. (~3 h)
 
-- [ ] **T024** Termos: filtro "Excluídos" para o Administrador.
+- [x] **T024** Termos: filtro "Excluídos" para o Administrador.
   - Arquivo: `public/index.html`
   - Depende de: T022
   - Pronto quando: excluídos aparecem só ao admin, com motivo, autor e data. (~1 h)
 
-- [ ] **T025** "Meus termos" para o Usuário: mostrar a aba, liberar em `showPage` e listar só os termos dele (PDF incluso).
+- [x] **T025** "Meus termos" para o Usuário: mostrar a aba, liberar em `showPage` e listar só os termos dele (PDF incluso).
   - Arquivo: `public/index.html`
   - Depende de: T018
   - Pronto quando: colaborador vê só os próprios e o link direto de outro termo é recusado. (~2 h)
@@ -162,7 +162,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Depende de: T010, T012
   - Pronto quando: `window.HistoricoEdicaoDomain` e `window.RetencaoDomain` existem no navegador. (~15 min)
 
-- [ ] **T031** Tela do Administrador para corrigir CPF/telefone inválidos (lista de `termos_dados_invalidos`; assinados só sinalizados) e **vincular o colaborador** aos termos sem vínculo.
+- [x] **T031** Tela do Administrador para corrigir CPF/telefone inválidos (lista de `termos_dados_invalidos`; assinados só sinalizados) e **vincular o colaborador** aos termos sem vínculo.
   - Arquivo: `public/index.html`
   - Depende de: T002, T018, T023
   - Pronto quando: corrigir um termo não assinado passa pela validação; assinado aparece como "não editável"; vincular colaborador a um termo legado faz o termo aparecer para o dono. (~2,5 h)
