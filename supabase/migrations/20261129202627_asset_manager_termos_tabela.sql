@@ -117,6 +117,9 @@ revoke all on asset_manager.termos from public, anon;
 grant select, insert, update on asset_manager.termos to authenticated;
 grant all on asset_manager.termos to service_role;
 revoke delete on asset_manager.termos from authenticated; -- defesa em profundidade (os privilegios padrao do schema concedem DELETE)
+-- A funcao do gatilho nao precisa ser executavel por ninguem (aplicada em producao como migration complementar
+-- 20261129203935_asset_manager_termos_protege_revoke_execute).
+revoke execute on function asset_manager.termos_protege() from public, anon, authenticated;
 
 drop policy if exists termos_read on asset_manager.termos;
 create policy termos_read on asset_manager.termos for select to authenticated
@@ -159,23 +162,27 @@ revoke all on asset_manager.termos_dados_invalidos from public, anon;
 grant select on asset_manager.termos_dados_invalidos to authenticated;
 
 -- Copia dos termos de app_state (a linha original continua la, como backup). Sem validacao de CPF/telefone.
-select set_config('asset_manager.migracao', 'on', true);
-insert into asset_manager.termos (id, colaborador_id, status, details, created_at)
-select
-  e ->> 'id',
-  coalesce(
-    case when (e ->> 'colaborador_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-         then (e ->> 'colaborador_id')::uuid end,
-    (select p.id from public.profiles p
-      where nullif(btrim(e ->> 'colaborador_email'), '') is not null
-        and lower(p.email) = lower(btrim(e ->> 'colaborador_email'))
-      limit 1)
-  ),
-  e ->> 'status',
-  e,
-  case when (e ->> 'criado_em') ~ '^\d{4}-\d{2}-\d{2}' then (e ->> 'criado_em')::timestamptz else now() end
-from asset_manager.app_state s
-cross join lateral jsonb_array_elements(s.data) e
-where s.collection = 'termos' and jsonb_typeof(s.data) = 'array' and e ? 'id'
-on conflict (id) do nothing;
-select set_config('asset_manager.migracao', 'off', true);
+do $copia$
+begin
+  perform set_config('asset_manager.migracao', 'on', true); -- no mesmo bloco/transacao do INSERT
+  insert into asset_manager.termos (id, colaborador_id, status, details, created_at)
+  select
+    e ->> 'id',
+    coalesce(
+      case when (e ->> 'colaborador_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           then (e ->> 'colaborador_id')::uuid end,
+      (select p.id from public.profiles p
+        where nullif(btrim(e ->> 'colaborador_email'), '') is not null
+          and lower(p.email) = lower(btrim(e ->> 'colaborador_email'))
+        limit 1)
+    ),
+    e ->> 'status',
+    e,
+    case when (e ->> 'criado_em') ~ '^\d{4}-\d{2}-\d{2}' then (e ->> 'criado_em')::timestamptz else now() end
+  from asset_manager.app_state s
+  cross join lateral jsonb_array_elements(s.data) e
+  where s.collection = 'termos' and jsonb_typeof(s.data) = 'array' and e ? 'id'
+  on conflict (id) do nothing;
+  perform set_config('asset_manager.migracao', 'off', true);
+end;
+$copia$;

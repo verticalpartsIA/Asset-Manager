@@ -128,6 +128,7 @@ revoke all on asset_manager.asset_history_entries from public, anon;
 grant select, insert, update on asset_manager.asset_history_entries to authenticated;
 grant all on asset_manager.asset_history_entries to service_role;
 revoke delete on asset_manager.asset_history_entries from authenticated; -- defesa em profundidade (os privilegios padrao do schema concedem DELETE)
+revoke execute on function asset_manager.historico_protege() from public, anon, authenticated; -- gatilho: ninguem precisa executar direto
 
 drop policy if exists asset_history_entries_read on asset_manager.asset_history_entries;
 create policy asset_history_entries_read on asset_manager.asset_history_entries for select to authenticated
