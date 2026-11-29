@@ -614,11 +614,18 @@
     } catch (e) { console.warn('[VP] save checklists falhou:', e && e.message); VP._saveErr = true; VP.updateSync(); return false; }
   }
 
+  // Espelha a política de escrita do app_state no banco (migration 20261130000200).
+  var SOMENTE_STAFF = { assets:1, allocations:1, employees:1, departamentos:1, cargos:1, tiposAtivo:1, termoTemplates:1,
+                        termos:1, uidsLiberados:1, sequenciaAtivos:1, supplies:1, articles:1, assetHistory:1 };
+
   async function salvarAgora(storageKey, value) {
     if (!VP.enabled || !VP.ready) return;
     var col = KEY_TO_COL[storageKey];
     if (!col) return; // sessao/tema/desconhecida → só local
     if (col === 'employees') return; // colaboradores vêm do public.profiles (portal vpsistema.com)
+    // Colaborador (não-staff) não grava estas coleções: a RLS do banco (Lote 8) recusaria e o selo
+    // de sincronização acusaria erro sem motivo. Elas são mantidas por admin/técnico.
+    if (SOMENTE_STAFF[col] && VP.session && VP.session.role === 'user') return true;
 
     // Promovidas (issue #4): gravação por registro nas tabelas tipadas.
     if (PROMOTED[col]) { return await savePromoted(col, value); }
