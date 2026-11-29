@@ -24,6 +24,9 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
 - [FR01]: Somente o Administrador pode editar ou excluir termos de
   responsabilidade. Técnico e Usuário não veem os botões e, mesmo tentando
   por outro caminho, a ação é recusada com mensagem clara.
+- [FR13]: Somente termo em rascunho pode ser editado, e apenas pelo
+  Administrador; termo enviado ou assinado não é editável (Clarificação 9).
+  Toda edição grava no Log do Sistema o antes e o depois.
 - [FR02]: Excluir um termo exige confirmação e motivo; fica registrado quem
   excluiu, quando e por quê, no Log do Sistema e no Histórico do ativo. A
   exclusão é lógica: o termo deixa de aparecer nas listas comuns, mas o
@@ -41,7 +44,8 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
   "Editado" com autor e data, e as versões anteriores ficam preservadas.
 - [FR06]: Notificações de gestão (como estoque baixo e esgotado) são
   entregues somente à equipe (Administrador e Técnico), no painel e no
-  contador do sino; o Usuário não as recebe.
+  contador do sino; o Usuário não as recebe. Os demais tipos de notificação
+  (checklist, SLA…) continuam visíveis a todos, como hoje (Clarificação 10).
 - [FR07]: "Lida", "Marcar todas como lidas" e "Limpar" valem por usuário:
   o que uma pessoa marca ou limpa não altera o que as outras veem.
 - [FR08]: CPF e telefone informados no termo são validados também fora da
@@ -57,8 +61,7 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
   vê-lo depois da mudança.
 - [FR10]: Fotos e documentos (PDF) associados a termos e a ativos podem ser
   guardados de forma privada e durável, acessíveis apenas a quem tem
-  permissão sobre o registro correspondente. *(Condicionado à aprovação
-  desta capacidade; ver Pontos a Esclarecer.)*
+  permissão sobre o registro correspondente. *(Aprovado na Clarificação 5.)*
 
 ## Regras de Negócio
 
@@ -80,7 +83,7 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
 
 | Perfil | Termos | Histórico (sistema) | Notificações de gestão |
 | --- | --- | --- | --- |
-| Administrador | Ver, editar, excluir (logicamente), consultar excluídos | Editar parecer/fotos, excluir (logicamente) | Ver, marcar lidas, limpar (por usuário) |
+| Administrador | Ver, editar (só rascunho), excluir (logicamente), consultar excluídos | Editar parecer/fotos, excluir (logicamente) | Ver, marcar lidas, limpar (por usuário) |
 | Técnico | Sem edição/exclusão; leitura como hoje | Somente leitura | Recebe alertas de estoque (ver, marcar lidas, limpar por usuário) |
 | Usuário | Vê apenas os próprios | Vê o histórico dos seus dispositivos | Não recebe notificações de gestão |
 
@@ -107,6 +110,9 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
 - Dado um termo assinado, Quando qualquer perfil (inclusive Administrador)
   tenta editar seu conteúdo ou excluí-lo, Então a ação é recusada e a
   assinatura e o comprovante permanecem intactos.
+- Dado um termo em rascunho, Quando o Administrador o edita, Então a
+  mudança vale e o Log guarda o antes e o depois; Quando o termo já foi
+  enviado ou assinado, Então a edição é recusada.
 - Dado um termo rascunho ou enviado excluído pelo Administrador, Então os
   equipamentos dele voltam a ficar disponíveis, como no cancelamento atual.
 - Dado que sou colaborador com dois termos e existe um terceiro de outra
@@ -129,7 +135,7 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
 
 ## Decisões de Clarificação
 
-Respostas do usuário em 2026-11-29.
+Respostas do usuário em 2026-11-29 (itens 9 a 12 vieram da análise `analysis.md`).
 
 1. **Colaborador vê os próprios termos?** Sim (FR04).
 2. **Técnico vê alertas de estoque?** Sim, vê alertas (FR06). *Suposição:* a
@@ -144,3 +150,11 @@ Respostas do usuário em 2026-11-29.
    assinados com dado inválido ficam sinalizados, sem alteração.
 7. **Registros virtuais do histórico passam a ser guardados?** Sim (FR11).
 8. **Retenção de excluídos:** 5 anos (FR12).
+9. **Quem edita e quando (aprofundamento da análise):** só termo em
+   **rascunho** é editável, e só pelo Administrador (FR13).
+10. **Notificações de outros tipos:** apenas `estoque` é restrita à equipe;
+    checklist, SLA e demais tipos continuam visíveis a todos (FR06).
+11. **Registro da alocação vigente no histórico:** não pode ser excluído
+    (confirmado em 2026-11-29).
+12. **CPF/telefone antigos inválidos:** o Administrador os corrige; os de
+    termo assinado ficam só sinalizados (confirmado em 2026-11-29).

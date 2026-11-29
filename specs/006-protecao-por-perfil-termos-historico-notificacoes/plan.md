@@ -13,15 +13,13 @@ Base: `spec.md` (com Decisões de Clarificação), `research.md`, `data-model.md
 | Sem bundler/framework/biblioteca nova; Storage é parte da stack autorizada | §2 e §3 |
 | Perfis declarados por funcionalidade (Administrador, Técnico, Usuário) | §4 (tabela na spec) |
 
-## Pré-requisito aberto (confirmar antes de `/implement`)
+## Decisões já fechadas (2026-11-29)
 
-1. **Registro da alocação vigente no histórico (issue #58):** a spec não
-   define. Proposta: o gatilho bloqueia excluir o registro que representa
-   uma alocação ainda vigente; edição de parecer continua permitida.
-2. **Decisão 6:** confirmar a interpretação "lista de inválidos para o
-   Administrador corrigir; assinados só sinalizados".
-3. **Cota do Storage:** conferir espaço e tamanho máximo de arquivo no painel
-   do projeto antes de ativar uploads (research R8).
+1. **Alocação vigente no histórico:** o gatilho bloqueia excluir o registro de uma alocação ainda vigente; editar o parecer continua permitido.
+2. **CPF/telefone antigos inválidos:** lista para o Administrador corrigir; termo assinado só sinalizado.
+3. **Cota do Storage:** verificada pelo usuário. Falta informar o **limite de tamanho por arquivo** para fixá-lo no bucket (T005).
+4. **Notificações (A3, opção a):** só `estoque` é de equipe; os demais tipos continuam visíveis a todos.
+5. **Edição de termo (A4, opção a):** só termo em **rascunho** é editável; a regra fica no domínio e na interface, com Log de antes e depois.
 
 ## Migrations (todas novas, em ordem)
 
@@ -48,9 +46,9 @@ segurança do Supabase (esperado: 0 achados) e testes SQL (ver Testes).
 
 | Módulo | Funções novas | Testa |
 | --- | --- | --- |
-| `termos.js` (alterado) | `podeEditarTermo(termo, perfil)`, `podeExcluirTermo(termo, perfil)` (assinado → falso), `validarMotivoExclusao(texto)`, `termosVisiveis(lista, usuario)`, `marcarExcluido(termo, usuario, motivo, agora)` | FR01-FR04, FR12 |
+| `termos.js` (alterado) | `podeEditarTermo(termo, perfil)` (só Administrador e só rascunho), `camposEditaveisTermo(termo)`, `aplicarEdicaoTermo(termo, mudancas, usuario, agora)` (devolve o termo novo e o par antes/depois para o Log), `podeExcluirTermo(termo, perfil)` (assinado → falso), `validarMotivoExclusao(texto)`, `termosVisiveis(lista, usuario)`, `marcarExcluido(termo, usuario, motivo, agora)` | FR01-FR04, FR12 |
 | `historicoEdicao.js` (novo) | `podeEditarRegistro`, `camposEditaveis`, `aplicarEdicao(registro, mudancas, usuario, agora)` (empilha versão, rejeita campo estrutural), `podeExcluirRegistro(registro, contexto)`, `materializarAutomaticos(alocacoes, chamados, existentes)` | FR05, FR11 |
-| `notificacoes.js` (alterado) | `aplicarLeituras(lista, leituras)`, `marcarLidas(leituras, ids, usuario, agora)`, `limparVisiveis(...)`, `audienciaDe(tipo)` | FR06, FR07 |
+| `notificacoes.js` (alterado) | `aplicarLeituras(lista, leituras)`, `marcarLidas(leituras, ids, usuario, agora)`, `limparVisiveis(...)`, `audienciaDe(tipo)` (`estoque` → `equipe`; demais → `todos`) | FR06, FR07 |
 | `retencao.js` (novo) | `calcularRetencao(deletedAt)` (+5 anos, tratando 29/02), `venceu(retainUntil, agora)` | FR12 |
 | `documentos.js` (existente) | sem mudança; serve de **fonte da tabela de casos** espelhada em SQL | FR08 |
 
@@ -79,14 +77,16 @@ módulos atuais, e entram em `index.html` com `<script type="module">` versionad
 ## Interface (`public/index.html`) — só orquestra, sem regra inline
 
 - **Termos:** botões Editar/Excluir (somente Administrador, via
-  `TermosDomain.podeEditarTermo/podeExcluirTermo`); modal de exclusão com
+  `TermosDomain.podeEditarTermo/podeExcluirTermo`); **Editar** só aparece em
+  termo em rascunho e grava no Log o antes e o depois; modal de exclusão com
   motivo obrigatório; ao confirmar: devolver equipamentos
-  (`reverterAlocacoesDoTermo` + `aplicarAtomicamente`, já existentes) e só
-  então marcar excluído; filtro "Excluídos" (Administrador); página "Meus
+  (`reverterAlocacoesDoTermo` + `aplicarAtomicamente`, já existentes), marcar
+  excluído e, **se a marcação falhar, desfazer a devolução** (compensação); filtro "Excluídos" (Administrador); página "Meus
   termos" para o Usuário (hoje a aba é oculta e bloqueada em `showPage`).
 - **Histórico:** substituir `prompt()` por modal; selo "Editado" (autor/data);
   histórico de versões; exclusão com motivo; materialização dos registros
-  automáticos uma única vez por staff.
+  automáticos uma única vez por staff, com gravação que ignora duplicados
+  (duas pessoas materializando ao mesmo tempo não derrubam o lote).
 - **Notificações:** Técnico passa a ver estoque (já feito na Fase 1);
   leituras por usuário.
 - Mensagem clara de recusa quando o banco devolve erro de permissão
@@ -99,7 +99,7 @@ módulos atuais, e entram em `index.html` com `<script type="module">` versionad
 3. Cliente: `PROMOTED` + telas, com tolerância a tabela ausente (publicável antes das migrations).
 4. Runbook de aplicação e reversão em `supabase/` (contagens, queries de verificação, plano de backup da linha do `app_state`).
 5. **Aplicar M1→M6 em produção com autorização**, validar por perfil (Administrador, Técnico, Usuário) no site logado.
-6. Aplicar M7 e remover as coleções antigas de `SYNCED`.
+6. **Publicar o cliente já sem as coleções antigas** (merge na `main`, deploy) e só então aplicar M7. Aplicar M7 antes quebraria abas com o cliente antigo em cache.
 
 ## Testes
 

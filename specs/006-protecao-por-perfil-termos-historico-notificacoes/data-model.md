@@ -31,8 +31,9 @@ novas: RLS ativo, `revoke all … from public, anon`, `grant … to authenticate
 **Índices:** `(colaborador_id)`, `(status)`, parcial `(retain_until) where deleted_at is not null`.
 
 **Gatilho `termos_protege`** (`before update or delete`):
-1. `delete` físico → erro (`revoke delete` também).
-2. Se `old.status = 'assinado'` **ou** existe `termo_assinaturas` com `status='assinado'` para o termo → qualquer `update` falha (`42501`), inclusive marcar exclusão (FR03).
+1. `delete` físico → erro (`revoke delete` também), **exceto** quando chamado por `purgar_excluidos()`: a função define `set_config('asset_manager.purga','on', true)` (local à transação) e o gatilho só libera o DELETE se essa variável está ligada **e** `old.deleted_at is not null and old.retain_until < now()` e o termo não é assinado.
+2. Se `old.status = 'assinado'` **ou** existe `termo_assinaturas` com `status='assinado'` para o termo → qualquer `update` falha (`42501`), inclusive marcar exclusão (FR03). Única exceção: preencher `colaborador_id` quando ele estava nulo (vínculo administrativo de termo legado; não altera nenhum dado assinado).
+   - **Edição só de rascunho (decisão A4):** a regra "somente termo em rascunho é editável" fica no domínio (`podeEditarTermo`) e na interface. O banco **não** a impõe por coluna, porque as transições de status (rascunho→enviado→assinado) também são `update` de `details` feitos por Administrador; o banco garante apenas Administrador-somente e a imutabilidade do assinado.
 3. Exclusão lógica exige `delete_reason` não vazio, preenche `deleted_by = auth.uid()`, `deleted_at = now()`, `retain_until`.
 4. Valida `details->>'colaborador_documento'` com `cpf_valido` e `details->>'colaborador_telefone'` com `telefone_br_valido` **apenas se o valor mudou** e não é vazio (FR08).
 
@@ -51,9 +52,14 @@ Só o Administrador a enxerga (herda a RLS de `termos`).
 
 **Migração de dados:** `insert … select` de `app_state` (`collection='termos'`,
 `jsonb_array_elements(data)`) com `on conflict (id) do nothing`. A linha de
-`app_state` **não é apagada** (backup). Registros sem `colaborador_id` UUID
-válido entram com `colaborador_id null` (visíveis só à equipe) e são listados
-no runbook.
+`app_state` **não é apagada** (backup). Registro cujo `colaborador_id` não é
+UUID válido tenta vincular por e-mail (`details->>'colaborador_email'` igual a
+`public.profiles.email`, sem diferenciar maiúsculas). O que ainda ficar sem
+vínculo entra com `colaborador_id null` (visível só à equipe, **o dono não o
+vê**) e é listado no runbook; o Administrador vincula o colaborador pela tela
+de correção (T031), e o vínculo é permitido também em termo assinado **somente
+se `colaborador_id` estava nulo** (único campo que o gatilho libera nesse caso,
+sem tocar no conteúdo assinado).
 
 ## Tabela `asset_history_entries` (migration 3)
 
@@ -72,10 +78,10 @@ no runbook.
 **Índices:** `(asset_uid)`, `(termo_id)`.
 
 **Gatilho `historico_protege`** (`before update or delete`):
-1. `delete` físico → erro.
+1. `delete` físico → erro, **exceto** pela purga (mesma variável local `asset_manager.purga` e condição de excluído e vencido do termo).
 2. Quem não é `is_admin()` não pode alterar nada (inclusive via API direta).
 3. Para o Administrador, só podem mudar `details->>'parecer'`/fotos permitidas, `edited_*`, `versions`, `deleted_*`; mudança em campos estruturais (`asset_uid`, `origem`, `termo_id`, tipo de evento, datas, responsáveis em `details`) → erro. Antes de aplicar, empilha o estado anterior em `versions`.
-4. Exclusão lógica exige `delete_reason`; é bloqueada se `termo_id` aponta para termo assinado, e bloqueada para o registro da alocação vigente (decisão pendente de /clarify na issue #58: ver plan, passo de dependências).
+4. Exclusão lógica exige `delete_reason`; é bloqueada se `termo_id` aponta para termo assinado, e bloqueada para o registro da alocação vigente (decisão do usuário em 2026-11-29: bloquear).
 
 **RLS**
 
@@ -98,7 +104,7 @@ idempotente. Materialização dos virtuais feita pelo cliente (staff) uma vez
 | --- | --- | --- |
 | `id` | `text` PK | ids atuais (`N-…`) |
 | `tipo` | `text` | `estoque`, `checklist`, `sla`… |
-| `audience` | `text not null` | `equipe` ou `usuario` |
+| `audience` | `text not null` | `equipe` (só Administrador e Técnico), `todos` (qualquer autenticado, como hoje) ou `usuario` (um usuário específico) |
 | `user_id` | `uuid` | obrigatório quando `audience='usuario'` (check) |
 | `details` | `jsonb not null` | título, mensagem, nível, página, `item_id`, `status_estoque` |
 | `created_at` / `updated_at` | `timestamptz` | padrão |
@@ -110,15 +116,16 @@ idempotente. Materialização dos virtuais feita pelo cliente (staff) uma vez
 
 | Tabela | select | insert | update | delete |
 | --- | --- | --- | --- | --- |
-| `notificacoes` | `is_staff()` e `audience='equipe'`, **ou** `user_id = auth.uid()` | `is_staff()` ou (`audience='usuario'` e `user_id = auth.uid()`) | `is_staff()` | `is_staff()` e `audience='equipe'` (limpar alertas resolvidos) |
+| `notificacoes` | `audience='todos'` **ou** (`is_staff()` e `audience='equipe'`) **ou** `user_id = auth.uid()` | `is_staff()` **ou** (`audience='todos'` e `tipo = any('{checklist}')`, para o colaborador que dá ciência) **ou** (`audience='usuario'` e `user_id = auth.uid()`) | `is_staff()` | `is_staff()` e `audience in ('equipe','todos')` (limpar alertas resolvidos) |
 | `notificacao_leituras` | `user_id = auth.uid()` | `user_id = auth.uid()` | `user_id = auth.uid()` | `user_id = auth.uid()` |
 
-O Usuário comum **nunca** lê `audience='equipe'` (FR06). "Marcar lidas" e
+O Usuário comum **nunca** lê `audience='equipe'` (FR06); notificações `audience='todos'` seguem visíveis a ele como hoje. "Marcar lidas" e
 "Limpar" gravam em `notificacao_leituras` do próprio usuário (FR07).
 
-**Migração:** `app_state` (`collection='notifications'`) → `notificacoes`
-(`audience='equipe'` para `tipo='estoque'`/`sla`; demais como `equipe` também,
-pois hoje não têm destinatário). O estado `read` antigo vira `notificacao_leituras`
+**Migração:** `app_state` (`collection='notifications'`) → `notificacoes`:
+`audience='equipe'` apenas para `tipo='estoque'` (decisão A3); todos os demais
+tipos (`checklist`, `sla`…) viram `audience='todos'`, preservando o que cada
+perfil vê hoje (FR09). O estado `read` antigo vira `notificacao_leituras`
 do usuário que o marcou **não é recuperável** (era global): todas migram como
 não lidas para cada usuário. Documentar no runbook.
 
@@ -140,7 +147,7 @@ bucket; valores finais dependem da cota (ver research R8).
 
 `asset_manager.purgar_excluidos()` (`security definer`): apaga fisicamente
 registros de `termos` e `asset_history_entries` com `retain_until < now()` e
-nunca termos assinados. Agendada por `pg_cron` quando a extensão existe.
+nunca termos assinados. Liga `asset_manager.purga` (local à transação) antes de deletar, para passar pelos gatilhos. Agendada por `pg_cron` quando a extensão existe.
 
 ## `app_state` após a migração
 

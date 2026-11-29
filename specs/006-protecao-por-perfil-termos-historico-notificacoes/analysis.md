@@ -37,12 +37,15 @@ médias no plano, que bloqueiam o `/implement` até serem corrigidas.
 
 - T029b está fora da sequência de numeração; renumerar T030 em diante.
 
-## Decisões pendentes do usuário
+## Decisões do usuário (2026-11-29)
 
-1. **A3:** (a) só `estoque` é de equipe e os demais tipos continuam visíveis a todos; ou (b) público definido por tipo.
-2. **A4:** (a) editar só termo em rascunho; ou (b) rascunho e enviado, com invalidação do link.
+1. **A3:** opção (a). Só `estoque` é notificação de equipe; os demais tipos continuam visíveis a todos.
+2. **A4:** opção (a). Só termo em rascunho é editável, e só pelo Administrador.
 
 ## Situação
 
-- Correções ainda **não aplicadas** nos arquivos da spec.
+- **Correções aplicadas** em `spec.md` (FR13, FR06, FR10, cenários, clarificações 9 a 12), `data-model.md` (exceção de purga nos gatilhos, `audience='todos'`, INSERT de checklist, vínculo de colaborador), `plan.md` (decisões fechadas, compensação na exclusão, upsert que ignora duplicados, ordem de publicação) e `tasks.md` (renumerado para T001-T037).
+- **Mapa de renumeração** (numeração antiga → nova): T001-T021 iguais; T022 → T022 (excluir); nova T023 (editar); T023 → T024; T024 → T025; T025 → T026; T026 → T027; T027 → T028; T028 → T029; T029 → T030; T029b → T031; T030 → T032; T031 → T033; T032 → T034; T033 → T035 (publicar cliente) e T036 (aplicar M7); T034 → T037.
+- **Mudança de regra a conferir:** o gatilho de `termos` agora permite uma única exceção na imutabilidade do termo assinado: preencher `colaborador_id` quando estava nulo (vínculo administrativo, não toca no conteúdo assinado). Registrado no `data-model.md`.
+- **Pendente do usuário:** informar o limite de tamanho por arquivo do Storage (T005).
 - `/implement` **não** foi iniciado; a decisão de avançar é do usuário.
