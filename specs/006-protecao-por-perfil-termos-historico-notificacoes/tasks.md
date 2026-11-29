@@ -137,27 +137,27 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Depende de: T018
   - Pronto quando: colaborador vê só os próprios e o link direto de outro termo é recusado. (~2 h)
 
-- [ ] **T026** Histórico: trocar `prompt()` por modal de edição, selo "Editado" (autor/data), lista de versões e exclusão lógica com motivo.
+- [x] **T026** Histórico: trocar `prompt()` por modal de edição, selo "Editado" (autor/data), lista de versões e exclusão lógica com motivo.
   - Arquivo: `public/index.html`
   - Depende de: T010, T019
   - Pronto quando: só o admin vê os botões; campos estruturais ficam bloqueados; alocação vigente não pode ser excluída. (~4 h)
 
-- [ ] **T027** Materializar uma vez os registros automáticos (`AUTO-AL-*`, `AUTO-TK-*`) quando um membro da equipe carregar e parar de gerar os virtuais, com gravação que **ignora duplicados** (duas pessoas ao mesmo tempo não derrubam o lote).
+- [x] **T027** Materializar uma vez os registros automáticos (`AUTO-AL-*`, `AUTO-TK-*`) quando um membro da equipe carregar e parar de gerar os virtuais, com gravação que **ignora duplicados** (duas pessoas ao mesmo tempo não derrubam o lote).
   - Arquivo: `public/index.html`
   - Depende de: T010, T019, T026
   - Pronto quando: rodar duas vezes, ou em dois navegadores, não duplica nem falha. (~2,5 h)
 
-- [ ] **T028** Notificações: aplicar as leituras por usuário em contador, painel, "Marcar todas" e "Limpar", e gerar notificações com a audiência certa (`audienciaDe`).
+- [x] **T028** Notificações: aplicar as leituras por usuário em contador, painel, "Marcar todas" e "Limpar", e gerar notificações com a audiência certa (`audienciaDe`).
   - Arquivo: `public/index.html`
   - Depende de: T011, T020
   - Pronto quando: um limpar não altera o que o outro usuário vê; colaborador continua gerando a notificação de checklist. (~2 h)
 
-- [ ] **T029** Mensagens claras de recusa (erro de permissão do banco → texto amigável) nas ações de termos e histórico.
+- [x] **T029** Mensagens claras de recusa (erro de permissão do banco → texto amigável) nas ações de termos e histórico.
   - Arquivo: `public/index.html`
   - Depende de: T022, T023, T026
   - Pronto quando: tentativa recusada mostra mensagem e não deixa estado local divergente. (~1 h)
 
-- [ ] **T030** Carregar os novos módulos de domínio (`historicoEdicao.js`, `retencao.js`) com `<script type="module">` versionado.
+- [x] **T030** Carregar os novos módulos de domínio (`historicoEdicao.js`, `retencao.js`) com `<script type="module">` versionado.
   - Arquivo: `public/index.html`
   - Depende de: T010, T012
   - Pronto quando: `window.HistoricoEdicaoDomain` e `window.RetencaoDomain` existem no navegador. (~15 min)

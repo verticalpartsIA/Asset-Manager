@@ -1875,6 +1875,35 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-envio&#39;)">Cancelar</button><button class="btn btn-primary" onclick="confirmarEnvioTermo()">Gerar link e enviar</button></div>
 </div>
 </div>
+<!-- MODAIS DO HISTÓRICO: editar parecer, excluir (lógica, com motivo) e versões (spec 006) -->
+<div id="modal-hist-editar" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-hist-editar&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Editar parecer</div>
+<div class="modal-subtitle" id="hist-edit-sub"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="hist-edit-parecer">Parecer / observações</label><textarea id="hist-edit-parecer" rows="5"></textarea></div>
+<div id="hist-edit-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-editar&#39;)">Cancelar</button><button class="btn btn-primary" onclick="salvarEdicaoHistorico()">Salvar</button></div>
+</div>
+</div>
+<div id="modal-hist-excluir" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-hist-excluir&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Excluir registro do histórico</div>
+<div class="modal-subtitle" id="hist-excluir-sub"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="hist-excluir-motivo">Motivo da exclusão <span class="required-mark">*</span></label><textarea id="hist-excluir-motivo" rows="3" placeholder="Ex.: lançado por engano"></textarea></div>
+<div id="hist-excluir-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-excluir&#39;)">Cancelar</button><button class="btn btn-danger" onclick="confirmarExclusaoHistorico()">Excluir registro</button></div>
+</div>
+</div>
+<div id="modal-hist-versoes" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-hist-versoes&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Versões anteriores do parecer</div>
+<div id="hist-versoes-lista" style="max-height: 50vh; overflow-y: auto;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-versoes&#39;)">Fechar</button></div>
+</div>
+</div>
 <!-- MODAL EDITAR TERMO (somente rascunho, somente Administrador; spec 006) -->
 <div id="modal-termo-editar" class="modal-overlay">
 <div class="modal">
@@ -4066,6 +4095,7 @@ return;
 const tpl = getData(SK.termoTemplates).find(function(x) { return x.versao === r.termo.template_versao; }) || termoTemplateVigente();
 r.termo.texto = termoTextoRenderizado(r.termo, tpl);
 saveData(SK.termos, termos.map(function(x) { return x.id === t.id ? r.termo : x; }));
+avisarSeServidorRecusar('editar o termo');
 addLog('Termo Editado', 'Termo ' + t.id + ' editado por ' + currentUser.name + '. Antes: ' + termoLogAntesDepois(r.antes) + ' Depois: ' + termoLogAntesDepois(r.depois), 'alteracao');
 fecharModal('modal-termo-editar');
 renderTermos();
@@ -4114,8 +4144,15 @@ if (document.getElementById('page-alocacoes').classList.contains('active')) rend
 showToast('Termo excluído. Fica guardado por 5 anos.');
 }
 // Recusa do servidor por permissão/regra: mensagem clara e o estado local é desfeito por quem chamou.
-function mensagemRecusaServidor(acao) {
-return 'O servidor recusou ao ' + acao + '. Nada foi alterado. Atualize a página e confirme seu perfil de acesso.';
+function mensagemRecusaServidor(acao, desfeito) {
+return 'O servidor recusou ao ' + acao + '. ' + (desfeito === false ? 'A alteração não foi gravada: atualize a página para voltar ao estado salvo e confirme seu perfil de acesso.' : 'Nada foi alterado. Atualize a página e confirme seu perfil de acesso.');
+}
+// Depois de uma gravação local, avisa se o servidor (RLS/gatilho) recusou; a tela volta ao estado salvo ao atualizar.
+async function avisarSeServidorRecusar(acao) {
+if (!(window.VP && VP.enabled && VP.ready && VP.whenSaved)) return false;
+const resultados = await VP.whenSaved();
+if ((resultados || []).some(function(r) { return r === false; })) { showToast(mensagemRecusaServidor(acao, false)); return true; }
+return false;
 }
 // PDF do termo (com evidências da assinatura quando assinado).
 async function baixarPdfTermo(id) {
@@ -5337,7 +5374,34 @@ origem: 'sistema',
 created_at: t.created_at
 });
 });
-return auto;
+const gravados = {};
+getData(SK.assetHistory).forEach(function(h) { gravados[h.id] = true; });
+return auto.filter(function(a) { return !gravados[a.id]; }).map(function(a) { a._virtual = true; return a; });
+}
+// Histórico visível ao perfil: gravados (excluídos só para o Administrador) + automáticos ainda não gravados.
+function historicoCompleto() {
+const perfil = currentUser ? currentUser.role : undefined;
+const gravados = window.HistoricoEdicaoDomain.registrosVisiveis(getData(SK.assetHistory), perfil);
+return gravados.concat(gerarHistoricoAutomatico()).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+}
+// Registros automáticos já encerrados viram registros reais (uma vez por sessão, só equipe), ignorando duplicados.
+let _materializouHistorico = false;
+async function materializarHistoricoAutomatico() {
+if (_materializouHistorico || !isStaffUser() || !window.VP || !VP.ready || !VP.historicoMaterializar) return;
+_materializouHistorico = true;
+try {
+const novos = window.HistoricoEdicaoDomain.materializarAutomaticos({
+alocacoes: getData(SK.allocations), chamados: JSON.parse(localStorage.getItem(SK.tickets) || '[]'),
+ativos: getData(SK.assets), colaboradores: getData(SK.employees), existentes: getData(SK.assetHistory),
+textos: { data: function(d) { return new Date(d).toLocaleDateString('pt-BR'); }, statusChamado: function(st) { return STATUS_CHAMADO[st] ? STATUS_CHAMADO[st].label : st; } }
+});
+if (!novos.length) return;
+if (!(await VP.historicoMaterializar(novos))) { _materializouHistorico = false; return; }
+const atual = getData(SK.assetHistory);
+try { localStorage.setItem(SK.assetHistory, JSON.stringify(atual.concat(novos.filter(function(n) { return !atual.some(function(a) { return a.id === n.id; }); })))); } catch (e) {}
+if (VP._baseline) VP._baseline.assetHistory = (Array.isArray(VP._baseline.assetHistory) ? VP._baseline.assetHistory : []).concat(novos);
+if (document.getElementById('page-historico').classList.contains('active')) renderHistorico();
+} catch (e) { _materializouHistorico = false; console.warn('Não foi possível materializar o histórico automático:', e); }
 }
 function aplicarFiltrosHistorico() {
 filtrosHistorico.dataIni = document.getElementById('f-hist-data-ini').value;
@@ -5392,13 +5456,12 @@ if (valorAtualTipo) selectTipo.value = valorAtualTipo;
 }
 }
 function renderHistorico() {
+materializarHistoricoAutomatico();
 popularSelectsHistorico();
 atualizarFiltrosHistoricoDropdowns();
 const search = document.getElementById('hist-search') ? document.getElementById('hist-search').value.toLowerCase() : '';
 const filtroAtivo = document.getElementById('hist-filtro-ativo') ? document.getElementById('hist-filtro-ativo').value : 'todos';
-const manual = getData(SK.assetHistory);
-const automatico = gerarHistoricoAutomatico();
-let historico = manual.concat(automatico).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+let historico = historicoCompleto();
 if (filtroAtivo !== 'todos') historico = historico.filter(function(h) { return h.asset_uid === filtroAtivo; });
 if (filtrosHistorico.tipoDispositivo !== 'todos') {
 historico = historico.filter(function(h) {
@@ -5441,15 +5504,22 @@ const termoHist = h.termo_id ? (getData(SK.termos).find(function(t) { return t.i
 const termoBadgeHist = h.termo_id ? ' <span class="badge badge-' + (termoHist && termoHist.status === 'assinado' ? 'available' : 'maintenance') + '" style="margin-left: 6px;" title="Termo de origem">📄 Termo ' + h.termo_id + (termoHist ? ' — ' + termoStatusLabel(termoHist.status) : '') + '</span>' : '';
 const origemBadgeFinal = origemBadge + termoBadgeHist;
 let acoes = '';
-if (isAdmin && !isSistema) {
-acoes = '<div class="btn-group" style="margin-top: 12px; justify-content: flex-start;"><button class="btn btn-outline btn-sm" onclick="editarHistorico(\'' + h.id + '\')"><span aria-hidden="true">✏️</span> Editar Parecer</button> <button class="btn btn-danger-outline btn-sm" onclick="excluirHistorico(\'' + h.id + '\')"><span aria-hidden="true">🗑️</span> Excluir</button></div>';
+const podeEditarReg = window.HistoricoEdicaoDomain.podeEditarRegistro(h, currentUser && currentUser.role);
+const versoes = h._versions || [];
+if (podeEditarReg || versoes.length) {
+acoes = '<div class="btn-group" style="margin-top: 12px; justify-content: flex-start;">' +
+(podeEditarReg ? '<button class="btn btn-outline btn-sm" onclick="editarHistorico(\'' + h.id + '\')"><span aria-hidden="true">✏️</span> Editar Parecer</button> <button class="btn btn-danger-outline btn-sm" onclick="excluirHistorico(\'' + h.id + '\')"><span aria-hidden="true">🗑️</span> Excluir</button> ' : '') +
+(versoes.length && isAdmin ? '<button class="btn btn-outline btn-sm" onclick="verVersoesHistorico(\'' + h.id + '\')">Versões (' + versoes.length + ')</button>' : '') + '</div>';
 }
+const editorReg = h._edited_by ? (getData(SK.employees).find(function(e) { return String(e.id) === String(h._edited_by); }) || {}).name : '';
+const seloEditado = h._edited_at ? ' <span class="badge badge-assigned" style="margin-left: 6px;" title="Editado' + (editorReg ? ' por ' + escHtml(editorReg) : '') + ' em ' + new Date(h._edited_at).toLocaleString('pt-BR') + '">Editado</span>' : '';
+const seloExcluido = h._deleted_at ? ' <span class="badge badge-discarded" style="margin-left: 6px;" title="' + escHtml(h._delete_reason || '') + '">Excluído</span>' : '';
 const fotosArr = (h.fotos && h.fotos.length) ? h.fotos : (h.foto ? [h.foto] : []);
 const fotoHtml = fotosArr.length ? '<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">' + fotosArr.map(function(f) {
 return '<div style="width: 100px; height: 100px; border-radius: 8px; overflow: hidden; cursor: zoom-in;" role="button" tabindex="0" aria-label="Ampliar foto do equipamento" onclick="abrirFotoHistoricoLightbox(this)" onkeydown="onCardKeydown(event)"><img src="' + escUrl(f) + '" alt="Foto do equipamento" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>';
 }).join('') + '</div>' : '';
 const usuarioAnteriorHtml = '<span style="background: rgba(245, 197, 24, 0.15); color: var(--text-primary); padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid rgba(245, 197, 24, 0.45);">' + escHtml(h.usuario_anterior) + '</span>';
-return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + escHtml(h.asset_uid) + (h.asset_desc ? ' — ' + escHtml(h.asset_desc) : '') + '</div><div class="ticket-subject" style="font-size: 13px;">' + tipoLabels[h.tipo] + origemBadgeFinal + '</div></div>' + condicaoBadge + '</div><div style="font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--text-primary); white-space: pre-wrap;">' + escHtml(h.parecer) + '</div><div class="ticket-meta"><div class="ticket-meta-item">👤 Usuário anterior: ' + usuarioAnteriorHtml + (h.usuario_novo ? ' → Novo usuário: ' + escHtml(h.usuario_novo) : '') + '</div><div class="ticket-meta-item">✍️ Registrado por: ' + escHtml(h.autor) + (h.autor_role === 'sistema' ? '' : ' (' + roleLabel(h.autor_role) + ')') + '</div><div class="ticket-meta-item">📅 ' + new Date(h.created_at).toLocaleString('pt-BR') + '</div></div>' + fotoHtml + acoes + '</div>';
+return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + escHtml(h.asset_uid) + (h.asset_desc ? ' — ' + escHtml(h.asset_desc) : '') + '</div><div class="ticket-subject" style="font-size: 13px;">' + tipoLabels[h.tipo] + origemBadgeFinal + seloEditado + seloExcluido + '</div></div>' + condicaoBadge + '</div><div style="font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--text-primary); white-space: pre-wrap;">' + escHtml(h.parecer) + '</div><div class="ticket-meta"><div class="ticket-meta-item">👤 Usuário anterior: ' + usuarioAnteriorHtml + (h.usuario_novo ? ' → Novo usuário: ' + escHtml(h.usuario_novo) : '') + '</div><div class="ticket-meta-item">✍️ Registrado por: ' + escHtml(h.autor) + (h.autor_role === 'sistema' ? '' : ' (' + roleLabel(h.autor_role) + ')') + '</div><div class="ticket-meta-item">📅 ' + new Date(h.created_at).toLocaleString('pt-BR') + '</div></div>' + fotoHtml + acoes + '</div>';
 }).join('');
 }
 function abrirFotoHistoricoLightbox(el) {
@@ -5465,9 +5535,7 @@ const jsPDF = window.jspdf.jsPDF;
 const doc = new jsPDF();
 const search = document.getElementById('hist-search') ? document.getElementById('hist-search').value.toLowerCase() : '';
 const filtroAtivo = document.getElementById('hist-filtro-ativo') ? document.getElementById('hist-filtro-ativo').value : 'todos';
-const manual = getData(SK.assetHistory);
-const automatico = gerarHistoricoAutomatico();
-let historico = manual.concat(automatico).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+let historico = historicoCompleto();
 if (filtroAtivo !== 'todos') historico = historico.filter(function(h) { return h.asset_uid === filtroAtivo; });
 if (filtrosHistorico.tipoDispositivo !== 'todos') {
 historico = historico.filter(function(h) {
@@ -5527,9 +5595,7 @@ showToast('PDF exportado com sucesso!');
 function exportarHistoricoExcel() {
 const search = document.getElementById('hist-search') ? document.getElementById('hist-search').value.toLowerCase() : '';
 const filtroAtivo = document.getElementById('hist-filtro-ativo') ? document.getElementById('hist-filtro-ativo').value : 'todos';
-const manual = getData(SK.assetHistory);
-const automatico = gerarHistoricoAutomatico();
-let historico = manual.concat(automatico).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+let historico = historicoCompleto();
 if (filtroAtivo !== 'todos') historico = historico.filter(function(h) { return h.asset_uid === filtroAtivo; });
 if (filtrosHistorico.tipoDispositivo !== 'todos') {
 historico = historico.filter(function(h) {
@@ -5581,32 +5647,67 @@ link.download = 'historico_ativos_' + new Date().toISOString().split('T')[0] + '
 link.click();
 showToast('Excel exportado com sucesso!');
 }
+let historicoEmEdicao = null;
+let historicoParaExcluir = null;
+function registroHistoricoPorId(id) {
+return getData(SK.assetHistory).find(function(x) { return x.id === id; });
+}
 function editarHistorico(id) {
-if (id.indexOf('AUTO-') === 0) { showToast('Registros gerados automaticamente pelo sistema não podem ser editados aqui. Edite o chamado ou a alocação de origem.'); return; }
-if (!currentUser || currentUser.role !== 'admin') { showToast('Apenas administradores podem editar registros de histórico.'); return; }
-const historico = getData(SK.assetHistory);
-const h = historico.find(function(x) { return x.id === id; });
+const h = registroHistoricoPorId(id);
+if (!h || !window.HistoricoEdicaoDomain.podeEditarRegistro(h, currentUser && currentUser.role)) { showToast('Apenas o Administrador edita registros gravados do histórico.'); return; }
+historicoEmEdicao = id;
+document.getElementById('hist-edit-sub').textContent = h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '. Só o parecer pode ser editado; a versão anterior fica guardada.';
+document.getElementById('hist-edit-parecer').value = h.parecer || '';
+document.getElementById('hist-edit-erro').style.display = 'none';
+document.getElementById('modal-hist-editar').classList.add('active');
+}
+function salvarEdicaoHistorico() {
+const h = registroHistoricoPorId(historicoEmEdicao);
+const erroEl = document.getElementById('hist-edit-erro');
 if (!h) return;
-const novoParecer = prompt('Editar parecer/observações do registro:', h.parecer);
-if (novoParecer === null) return;
-const parecerLimpo = novoParecer.trim();
-if (!parecerLimpo) { showToast('O parecer não pode ficar vazio'); return; }
-h.parecer = parecerLimpo;
+const r = window.HistoricoEdicaoDomain.aplicarEdicao(h, { parecer: document.getElementById('hist-edit-parecer').value }, currentUser);
+if (!r.ok) { erroEl.textContent = r.erro; erroEl.style.display = 'block'; return; }
+const historico = getData(SK.assetHistory).map(function(x) { return x.id === h.id ? r.registro : x; });
+r.registro._edited_at = new Date().toISOString(); r.registro._edited_by = currentUser.employee_id || null; // selo otimista; o servidor grava a versão e a data
 saveData(SK.assetHistory, historico);
-addLog('Histórico Editado', 'Registro de histórico do ativo ' + h.asset_uid + ' foi editado por ' + currentUser.name, 'alteracao');
+avisarSeServidorRecusar('editar o registro do histórico');
+addLog('Histórico Editado', 'Registro ' + h.id + ' do ativo ' + h.asset_uid + ' editado por ' + currentUser.name + '. Antes: ' + JSON.stringify(r.antes) + ' Depois: ' + JSON.stringify(r.depois), 'alteracao');
+fecharModal('modal-hist-editar');
 showToast('Registro atualizado com sucesso!');
 renderHistorico();
 }
+function verVersoesHistorico(id) {
+const h = registroHistoricoPorId(id);
+if (!h || !(h._versions || []).length) return;
+document.getElementById('hist-versoes-lista').innerHTML = h._versions.slice().reverse().map(function(v) {
+return '<div style="padding: 8px 0; border-bottom: 1px solid var(--border-subtle, #d1d5db);"><div style="font-size: 11px; color: var(--text-muted);">Substituída em ' + new Date(v.em).toLocaleString('pt-BR') + '</div><div style="white-space: pre-wrap;">' + escHtml(v.parecer || '') + '</div></div>';
+}).join('');
+document.getElementById('modal-hist-versoes').classList.add('active');
+}
 function excluirHistorico(id) {
-if (id.indexOf('AUTO-') === 0) { showToast('Registros gerados automaticamente pelo sistema não podem ser excluídos aqui.'); return; }
-if (!currentUser || currentUser.role !== 'admin') { showToast('Apenas administradores podem excluir registros de histórico.'); return; }
-if (!confirm('Confirmar exclusão deste registro de histórico? Esta ação não pode ser desfeita.')) return;
-let historico = getData(SK.assetHistory);
-const h = historico.find(function(x) { return x.id === id; });
-historico = historico.filter(function(x) { return x.id !== id; });
-saveData(SK.assetHistory, historico);
-addLog('Histórico Excluído', 'Registro de histórico do ativo ' + (h ? h.asset_uid : '') + ' foi excluído por ' + currentUser.name, 'exclusao');
-showToast('Registro excluído com sucesso!');
+const h = registroHistoricoPorId(id);
+const motivo = window.HistoricoEdicaoDomain.podeExcluirRegistro(h, { perfil: currentUser && currentUser.role, alocacoes: getData(SK.allocations), termos: getData(SK.termos) });
+if (!motivo.ok) { showToast(motivo.motivo); return; }
+historicoParaExcluir = id;
+document.getElementById('hist-excluir-sub').textContent = h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '. A exclusão não desfaz a movimentação no ativo; o registro fica guardado por 5 anos, visível só ao Administrador.';
+document.getElementById('hist-excluir-motivo').value = '';
+document.getElementById('hist-excluir-erro').style.display = 'none';
+document.getElementById('modal-hist-excluir').classList.add('active');
+}
+function confirmarExclusaoHistorico() {
+const h = registroHistoricoPorId(historicoParaExcluir);
+const erroEl = document.getElementById('hist-excluir-erro');
+if (!h) return;
+const permitido = window.HistoricoEdicaoDomain.podeExcluirRegistro(h, { perfil: currentUser && currentUser.role, alocacoes: getData(SK.allocations), termos: getData(SK.termos) });
+if (!permitido.ok) { erroEl.textContent = permitido.motivo; erroEl.style.display = 'block'; return; }
+let marcado;
+try { marcado = window.HistoricoEdicaoDomain.marcarRegistroExcluido(h, document.getElementById('hist-excluir-motivo').value, new Date().toISOString()); }
+catch (e) { erroEl.textContent = e.message; erroEl.style.display = 'block'; return; }
+saveData(SK.assetHistory, getData(SK.assetHistory).map(function(x) { return x.id === h.id ? marcado : x; }));
+avisarSeServidorRecusar('excluir o registro do histórico');
+addLog('Histórico Excluído', 'Registro ' + h.id + ' do ativo ' + h.asset_uid + ' excluído por ' + currentUser.name + '. Motivo: ' + marcado._delete_reason, 'exclusao');
+fecharModal('modal-hist-excluir');
+showToast('Registro excluído. Fica guardado por 5 anos.');
 renderHistorico();
 }
 function importarHistoricoClickUp(input) {
@@ -6137,6 +6238,7 @@ notifPollInterval = setInterval(executarVerificacoesNotificacao, 10000);
 }
 function executarVerificacoesNotificacao() {
 if (!currentUser) return;
+carregarLeiturasNotificacoes();
 checkLowStockAlerts();
 checkSLAAlerts();
 checkChecklistPendingAlerts();
@@ -6175,10 +6277,31 @@ if (dd && dd.classList.contains('show')) renderNotifList();
 // "Marcar todas como lidas" e "Limpar" agem só sobre o que o perfil logado enxerga;
 // o estado "lida" continua compartilhado entre os usuários que veem a mesma notificação.
 function perfilNotificacoes() { return currentUser ? currentUser.role : undefined; }
+// Lida/Limpar por usuário (spec 006): vale quando a tabela de leituras existe; senão segue o modo antigo (global).
+let leiturasNotif = [];
+let leiturasNotifCarregadas = false;
+function leiturasPorUsuarioAtivas() { return !!(window.VP && VP.leituras && VP.leituras.disponivel()); }
+function listaNotificacoesDoUsuario() {
+const lista = getData(SK.notifications);
+return leiturasPorUsuarioAtivas()
+? window.NotificacoesDomain.aplicarLeituras(lista, leiturasNotif, perfilNotificacoes())
+: window.NotificacoesDomain.notificacoesVisiveis(lista, perfilNotificacoes());
+}
+async function carregarLeiturasNotificacoes() {
+if (leiturasNotifCarregadas || !leiturasPorUsuarioAtivas()) return;
+try { leiturasNotif = (await VP.leituras.carregar()) || []; leiturasNotifCarregadas = true; renderNotifBadge(); }
+catch (e) { console.warn('Leituras de notificação indisponíveis:', e); }
+}
+function gravarLeiturasNotificacoes() {
+if (!leiturasPorUsuarioAtivas()) return;
+VP.leituras.gravar(leiturasNotif).catch(function(e) { console.warn('Não foi possível gravar as leituras:', e); showToast(mensagemRecusaServidor('salvar as notificações lidas')); });
+}
 function renderNotifBadge() {
 const badge = document.getElementById('notif-badge');
 if (!badge) return;
-const unread = window.NotificacoesDomain.contarNaoLidas(getData(SK.notifications), perfilNotificacoes());
+const unread = leiturasPorUsuarioAtivas()
+? window.NotificacoesDomain.contarNaoLidasUsuario(getData(SK.notifications), leiturasNotif, perfilNotificacoes())
+: window.NotificacoesDomain.contarNaoLidas(getData(SK.notifications), perfilNotificacoes());
 if (unread > 0) { badge.textContent = unread > 99 ? '99+' : String(unread); badge.classList.add('show'); }
 else { badge.classList.remove('show'); }
 }
@@ -6210,7 +6333,7 @@ return 'há ' + d + 'd';
 function renderNotifList() {
 const container = document.getElementById('notif-list');
 if (!container) return;
-const list = window.NotificacoesDomain.notificacoesVisiveis(getData(SK.notifications), perfilNotificacoes());
+const list = listaNotificacoesDoUsuario();
 if (list.length === 0) { container.innerHTML = '<div class="notif-empty">Nenhuma notificação no momento</div>'; return; }
 container.innerHTML = list.map(function(n) {
 const icon = n.level === 'danger' ? '🔴' : (n.level === 'warning' ? '🟡' : '🔔');
@@ -6225,8 +6348,13 @@ function abrirNotificacao(id) {
 const list = getData(SK.notifications);
 const n = list.find(function(x) { return x.id === id; });
 if (!n) return;
+if (leiturasPorUsuarioAtivas()) {
+leiturasNotif = window.NotificacoesDomain.marcarLidas(leiturasNotif, [id], VP.user.id);
+gravarLeiturasNotificacoes();
+} else {
 n.read = true;
 saveData(SK.notifications, list);
+}
 renderNotifBadge();
 renderNotifList();
 if (n.page) {
@@ -6238,12 +6366,22 @@ document.getElementById('notif-dropdown').classList.remove('show');
 }
 }
 function marcarTodasNotificacoesLidas() {
+if (leiturasPorUsuarioAtivas()) {
+leiturasNotif = window.NotificacoesDomain.marcarLidas(leiturasNotif, listaNotificacoesDoUsuario().map(function(n) { return n.id; }), VP.user.id);
+gravarLeiturasNotificacoes();
+} else {
 saveData(SK.notifications, window.NotificacoesDomain.marcarVisiveisLidas(getData(SK.notifications), perfilNotificacoes()));
+}
 renderNotifBadge();
 renderNotifList();
 }
 function limparNotificacoes() {
+if (leiturasPorUsuarioAtivas()) {
+leiturasNotif = window.NotificacoesDomain.limparVisiveis(getData(SK.notifications), leiturasNotif, perfilNotificacoes(), VP.user.id);
+gravarLeiturasNotificacoes();
+} else {
 saveData(SK.notifications, window.NotificacoesDomain.removerVisiveis(getData(SK.notifications), perfilNotificacoes()));
+}
 renderNotifBadge();
 renderNotifList();
 }
