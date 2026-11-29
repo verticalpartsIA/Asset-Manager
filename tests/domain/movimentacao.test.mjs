@@ -5,6 +5,7 @@ import {
   inativacoesPendentesDeRegistro, registrarInativacao, aplicarAtomicamente, criarRegistroHistorico,
   revalidarAlocacoesTermo
 } from '../../public/js/domain/movimentacao.js';
+import { validarExclusaoDefinitiva as MovDomain_validar, registrosDeExclusao as MovDomain_registros } from '../../public/js/domain/movimentacao.js';
 
 const resp = { id: 'u1', name: 'Admin', role: 'admin' };
 function estadoBase() {
@@ -180,4 +181,44 @@ test('revalidarAlocacoesTermo: vinculação retroativa desfeita na expiração �
   assert.equal(al.termo_status, 'pendente');
   assert.equal(al.termo_retroativo, true);
   assert.equal(r.history.length, 0);
+});
+
+test('validarExclusaoDefinitiva recusa ativo inexistente, em uso ou com alocação ativa', () => {
+  assert.equal(MovDomain_validar(null, []).ok, false);
+  assert.equal(MovDomain_validar({ uid: 'U1', status: 'available' }, []).ok, false);
+  assert.equal(MovDomain_validar({ uid: 'U1', status: 'assigned' }, []).ok, false);
+  const comAlocacao = MovDomain_validar({ uid: 'U1', status: 'discarded' }, [{ asset_uid: 'U1', status: 'active' }]);
+  assert.equal(comAlocacao.ok, false);
+  assert.match(comAlocacao.erro, /alocação ativa/);
+});
+
+test('validarExclusaoDefinitiva aceita ativo inativo ou descartado sem alocação ativa', () => {
+  assert.equal(MovDomain_validar({ uid: 'U1', status: 'inactive' }, []).ok, true);
+  assert.equal(MovDomain_validar({ uid: 'U1', status: 'discarded' }, [{ asset_uid: 'U1', status: 'inactive' }, { asset_uid: 'U2', status: 'active' }]).ok, true);
+});
+
+test('registrosDeExclusao grava o evento da exclusão', () => {
+  const r = MovDomain_registros({ asset: { uid: 'U1', brand: 'Dell', model: 'X', status: 'discarded' }, allocations: [], employees: [], responsavel: { name: 'Admin', role: 'admin' }, agora: '2026-11-28T10:00:00.000Z' });
+  assert.equal(r.length, 1);
+  assert.equal(r[0].tipo, 'status');
+  assert.equal(r[0].status_novo, 'excluido');
+  assert.equal(r[0].status_anterior, 'discarded');
+  assert.equal(r[0].origem, 'sistema');
+  assert.equal(r[0].autor, 'Admin');
+  assert.equal(r[0].asset_desc, 'Dell X');
+});
+
+test('registrosDeExclusao preserva os eventos de alocações legadas e ignora as já registradas', () => {
+  const asset = { uid: 'U1', brand: 'Dell', model: 'X', status: 'inactive' };
+  const employees = [{ id: 'e1', name: 'Ana' }];
+  const allocations = [
+    { id: 'a1', asset_uid: 'U1', employee_id: 'e1', date: '2026-01-10T00:00:00.000Z', status: 'inactive' },
+    { id: 'a2', asset_uid: 'U1', employee_id: 'e1', date: '2026-03-01T00:00:00.000Z', status: 'inactive', historico_registrado: true },
+    { id: 'a3', asset_uid: 'OUTRO', employee_id: 'e1', date: '2026-03-02T00:00:00.000Z', status: 'inactive' }
+  ];
+  const r = MovDomain_registros({ asset, allocations, employees, agora: '2026-11-28T10:00:00.000Z' });
+  assert.deepEqual(r.map(x => x.tipo), ['alocacao', 'desalocacao', 'status']);
+  assert.equal(r[0].usuario_anterior, 'Ana');
+  assert.equal(r[0].created_at, '2026-01-10T00:00:00.000Z');
+  assert.equal(r[0].alocacao_id, 'a1');
 });

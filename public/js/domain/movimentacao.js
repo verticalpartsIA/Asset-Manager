@@ -287,6 +287,55 @@ export function revalidarAlocacoesTermo(estado, termo, responsavel) {
   return atual;
 }
 
+/** Exclusão definitiva: só ativo inativo ou descartado e sem alocação ativa. */
+export function validarExclusaoDefinitiva(asset, allocations) {
+  if (!asset) return { ok: false, erro: 'Ativo não encontrado.' };
+  if (asset.status !== 'inactive' && asset.status !== 'discarded') {
+    return { ok: false, erro: 'Só ativos inativos ou descartados podem ser excluídos definitivamente.' };
+  }
+  const ativa = (allocations || []).some(function (al) { return al.status === 'active' && al.asset_uid === asset.uid; });
+  if (ativa) return { ok: false, erro: 'O ativo ainda tem alocação ativa. Devolva o equipamento antes de excluí-lo.' };
+  return { ok: true };
+}
+
+/**
+ * Histórico preservado na exclusão definitiva: o registro da exclusão e, para cada
+ * alocação legada (sem `historico_registrado`, cujos eventos só eram calculados na
+ * tela e sumiriam junto com a alocação), os eventos de alocação e de devolução.
+ * p = { asset, allocations, employees, responsavel, agora }
+ */
+export function registrosDeExclusao(p) {
+  const agora = p.agora || new Date().toISOString();
+  const asset = p.asset;
+  const registros = [];
+  (p.allocations || []).filter(function (al) { return al.asset_uid === asset.uid && !al.historico_registrado; }).forEach(function (al) {
+    const employee = (p.employees || []).find(function (e) { return String(e.id) === String(al.employee_id); }) || null;
+    registros.push(criarRegistroHistorico({ tipoMovimentacao: TIPO_MOVIMENTACAO.ALOCACAO, asset: asset, employee: employee, estado: 'integro', agora: al.date, alocacaoId: al.id }));
+    if (al.status === 'inactive') {
+      registros.push(criarRegistroHistorico({ tipoMovimentacao: TIPO_MOVIMENTACAO.DEVOLUCAO, asset: asset, employee: employee, estado: 'integro', agora: al.devolvido_em || al.date, alocacaoId: al.id }));
+    }
+  });
+  registros.push({
+    id: 'H' + Date.now() + '-' + Math.random().toString(36).slice(2, 7),
+    asset_uid: asset.uid,
+    asset_desc: descricaoAtivo(asset),
+    usuario_anterior: '—',
+    condicao: 'integro',
+    tipo: 'status',
+    status_anterior: asset.status,
+    status_novo: 'excluido',
+    motivo: 'Exclusão definitiva',
+    parecer: 'Ativo excluído definitivamente do sistema (estava ' + asset.status + '). O número do UID não será reutilizado.',
+    fotos: [],
+    foto: null,
+    autor: p.responsavel ? p.responsavel.name : 'Sistema',
+    autor_role: p.responsavel ? p.responsavel.role : 'sistema',
+    origem: 'sistema',
+    created_at: agora
+  });
+  return registros;
+}
+
 if (typeof window !== 'undefined') {
   window.MovDomain = {
     TIPO_MOVIMENTACAO: TIPO_MOVIMENTACAO, alocacoesAtivasDe: alocacoesAtivasDe,
@@ -294,6 +343,7 @@ if (typeof window !== 'undefined') {
     criarRegistroHistorico: criarRegistroHistorico, aplicarAtomicamente: aplicarAtomicamente,
     alocar: alocar, devolver: devolver, realocar: realocar,
     inativacoesPendentesDeRegistro: inativacoesPendentesDeRegistro, registrarInativacao: registrarInativacao,
-    revalidarAlocacoesTermo: revalidarAlocacoesTermo
+    revalidarAlocacoesTermo: revalidarAlocacoesTermo,
+    validarExclusaoDefinitiva: validarExclusaoDefinitiva, registrosDeExclusao: registrosDeExclusao
   };
 }
