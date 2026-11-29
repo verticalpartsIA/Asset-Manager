@@ -1,4 +1,4 @@
--- Teste do Lote 8 (3 migrations 20261130000100/200/300). NÃO grava nada: tudo roda numa transação que termina
+-- Teste do Lote 8 (3 migrations 20261129135851/200/300). NÃO grava nada: tudo roda numa transação que termina
 -- com um erro proposital cujo texto traz o resultado de cada verificação (RESULTADO_DO_TESTE ...).
 -- Rodar num branch do Supabase ou no projeto (a transação é desfeita). Os ids abaixo são de perfis reais
 -- (colaborador A e B com alocação ativa, e um administrador); troque se mudarem.
