@@ -32,6 +32,8 @@
 <script type="module" src="./js/domain/movimentacao.js?v=20261129a"></script>
 <script type="module" src="./js/domain/termos.js?v=20261129a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
+<script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
+<script type="module" src="./js/domain/chamados.js?v=20261129b"></script>
 <style id="vp-a11y">
   /* #23 — color-scheme acompanha o tema do app (controles/scrollbars nativos) */
   :root[data-theme="dark"]  { color-scheme: dark; }
@@ -2248,10 +2250,6 @@ const USUARIOS_PADRAO = [
 { username: 'giovanna.maeno', password: 'G1ov@nna!Maeno', role: 'user', name: 'Giovanna Maeno' },
 { username: 'tecnico.suporte', password: 'Tec@2024!VP', role: 'tecnico', name: 'Técnico de Suporte' }
 ];
-// specs/002-alertas-estoque-baixo-email — destinatário fixo do alerta de
-// estoque baixo/esgotado por e-mail. Vazio por padrão: preencher com o
-// e-mail da equipe de TI antes de usar em produção (ver verificarEstoqueBaixoItem).
-const ESTOQUE_ALERTA_EMAIL_TI = '';
 const ROUTE_TO_PAGE = {
 '/': 'dashboard',
 '/dashboard': 'dashboard',
@@ -2955,7 +2953,7 @@ const csv = [['Data/Hora', 'Usuário', 'Ação', 'Detalhes', 'Tipo']];
 logs.forEach(function(log) {
 csv.push([new Date(log.timestamp).toLocaleString('pt-BR'), log.user, log.action, log.details, log.type]);
 });
-const csvText = csv.map(function(row) { return row.join(';'); }).join('\n');
+const csvText = window.RelatoriosDomain.montarCsv(csv);
 const blob = new Blob(['\ufeff' + csvText], { type: 'text/csv;charset=utf-8;' });
 const link = document.createElement('a');
 link.href = URL.createObjectURL(blob);
@@ -3119,7 +3117,7 @@ const status = currentFilters.status;
 const depto = currentFilters.depto;
 const colab = currentFilters.colab;
 return assets.filter(function(a) {
-if (search && !a.uid.toLowerCase().includes(search) && !a.serial.toLowerCase().includes(search) && !a.model.toLowerCase().includes(search) && !a.brand.toLowerCase().includes(search)) return false;
+if (search && ![a.uid, a.serial, a.model, a.brand].some(function(c) { return window.RelatoriosDomain.textoContem(c, search); })) return false;
 if (tipo !== 'todos' && a.type !== tipo) return false;
 if (status !== 'todos' && a.status !== status) return false;
 if (depto !== 'todos' || colab !== 'todos') {
@@ -3151,10 +3149,7 @@ renderRelatorios();
 }
 function renderRelCharts(assets) {
 const months = {};
-assets.forEach(function(a) {
-const m = new Date(a.created_at).toLocaleString('pt-BR', { month: 'short', year: 'numeric' });
-months[m] = (months[m] || 0) + 1;
-});
+window.RelatoriosDomain.agruparPorMes(assets, function(a) { return a.created_at; }).forEach(function(g) { months[g.rotulo] = g.total; });
 if (charts['rel-evolucao']) charts['rel-evolucao'].destroy();
 charts['rel-evolucao'] = new Chart(document.getElementById('rel-evolucao-chart').getContext('2d'), {
 type: 'line',
@@ -3653,115 +3648,9 @@ return '<tr><td><strong>' + escHtml(e.name) + '</strong></td><td>' + (escHtml(e.
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum colaborador encontrado</td></tr>';
 }
 function filtrarColaboradores(filtro) { colabFiltro = filtro; renderColaboradores(); }
-function mesclarColaboradorDuplicado(idAtual) {
-if (!currentUser || currentUser.role !== 'admin') { showToast('Apenas administradores podem mesclar colaboradores.'); return; }
-const employees = getData(SK.employees);
-const atual = employees.find(function(e) { return e.id === idAtual; });
-if (!atual) return;
-const duplicados = employees.filter(function(e) { return e.id !== idAtual && nomeNormalizado(e.name) === nomeNormalizado(atual.name); });
-if (duplicados.length === 0) { showToast('Nenhum outro colaborador com o mesmo nome foi encontrado.'); return; }
-let mensagem = 'Este colaborador ("' + atual.name + '", e-mail ' + atual.email + ') possui outro(s) registro(s) com o mesmo nome no sistema.\n\nEscolha para qual deles transferir o login, os dispositivos alocados, os checklists e os chamados deste registro (digite o número):\n\n';
-duplicados.forEach(function(d, i) { mensagem += (i + 1) + ') ' + d.name + ' — ' + d.email + (d.status === 'inactive' ? ' (inativo)' : '') + '\n'; });
-mensagem += '\nApós a transferência, o registro atual ("' + atual.email + '") será removido.';
-const escolha = prompt(mensagem);
-if (escolha === null) return;
-const indice = parseInt(escolha) - 1;
-if (isNaN(indice) || indice < 0 || indice >= duplicados.length) { showToast('Opção inválida. Operação cancelada.'); return; }
-const alvo = duplicados[indice];
-if (!confirm('Confirma a transferência de login, dispositivos alocados, checklists e chamados de "' + atual.name + '" (' + atual.email + ') para "' + alvo.name + '" (' + alvo.email + ')?\n\nO registro de "' + atual.email + '" será removido e esta ação não pode ser desfeita.')) return;
-const usuarios = getData(SK.usuarios);
-usuarios.forEach(function(u) { if (u.employee_id === idAtual) { u.employee_id = alvo.id; } });
-saveData(SK.usuarios, usuarios);
-const allocations = getData(SK.allocations);
-allocations.forEach(function(al) { if (al.employee_id === idAtual) { al.employee_id = alvo.id; } });
-saveData(SK.allocations, allocations);
-const checklists = JSON.parse(localStorage.getItem(SK.checklists) || '{}');
-Object.keys(checklists).forEach(function(ano) {
-Object.keys(checklists[ano]).forEach(function(sem) {
-(checklists[ano][sem] || []).forEach(function(item) { if (String(item.colaboradorId) === String(idAtual)) { item.colaboradorId = String(alvo.id); } });
-});
-});
-saveData(SK.checklists, checklists);
-const tickets = JSON.parse(localStorage.getItem(SK.tickets) || '[]');
-tickets.forEach(function(t) { if (t.requester_id == idAtual) { t.requester_id = alvo.id; } });
-localStorage.setItem(SK.tickets, JSON.stringify(tickets));
-const employeesAtualizados = getData(SK.employees).filter(function(e) { return e.id !== idAtual; });
-saveData(SK.employees, employeesAtualizados);
-addLog('Colaboradores Mesclados', 'O registro de "' + atual.name + '" (' + atual.email + ') foi mesclado com "' + alvo.name + '" (' + alvo.email + '). Login, dispositivos alocados, checklists e chamados foram transferidos para o registro mantido.', 'alteracao');
-showToast('Colaboradores mesclados com sucesso!');
-renderColaboradores();
-}
-function renderMeusDispositivos() {
-const tbody = document.getElementById('meus-dispositivos-table-body');
-if (!tbody) return;
-if (!currentUser || !currentUser.employee_id) {
-tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum colaborador vinculado a este usuário. Contate o administrador.</td></tr>';
-return;
-}
-const allocations = getData(SK.allocations).filter(function(al) { return al.employee_id == currentUser.employee_id && al.status === 'active'; });
-if (allocations.length === 0) {
-tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum dispositivo alocado para você no momento.</td></tr>';
-return;
-}
-const assets = getData(SK.assets);
-tbody.innerHTML = allocations.map(function(al) {
-const asset = assets.find(function(a) { return a.uid === al.asset_uid; });
-if (!asset) return '';
-return '<tr><td>' + escHtml(typeLabel(asset.type)) + '</td><td>' + escHtml(asset.brand) + ' ' + escHtml(asset.model) + '</td><td>' + escHtml(asset.serial) + '</td><td class="uid-cell">' + escHtml(asset.uid) + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td>' + '<span class="badge badge-' + asset.status + '">' + (STATUS_LABELS[asset.status] || asset.status) + '</span>' + '</td></tr>';
-}).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum dispositivo alocado para você no momento.</td></tr>';
-}
-function removerAcentos(str) {
-return (str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-}
-function gerarUsernameColaborador(nomeCompleto) {
-const partes = removerAcentos(nomeCompleto.trim().toLowerCase()).split(/\s+/).filter(Boolean).map(function(p) { return p.replace(/[^a-z0-9]/g, ''); }).filter(Boolean);
-let base;
-if (partes.length === 0) base = 'usuario';
-else if (partes.length === 1) base = partes[0];
-else base = partes[0] + '.' + partes[partes.length - 1];
-const usuarios = getData(SK.usuarios);
-let username = base;
-let contador = 2;
-while (usuarios.some(function(u) { return u.username.toLowerCase() === username.toLowerCase(); })) {
-username = base + contador;
-contador++;
-}
-return username;
-}
 function cadastrarColaborador(e) {
 e.preventDefault();
 showToast('Colaboradores são cadastrados no portal vpsistema.com.');
-return;
-try {
-const name = document.getElementById('col-nome').value.trim();
-const email = document.getElementById('col-email').value.trim().toLowerCase();
-const depto = document.getElementById('col-depto').value;
-const cargo = document.getElementById('col-cargo').value;
-if (!name || !email || !depto || !cargo) { showToast('Por favor, preencha todos os campos obrigatórios'); return; }
-const employees = getData(SK.employees);
-if (employees.some(function(emp) { return emp.email.toLowerCase() === email; })) { showToast('Já existe um colaborador cadastrado com este e-mail.'); return; }
-const nomeDuplicado = employees.find(function(emp) { return nomeNormalizado(emp.name) === nomeNormalizado(name); });
-if (nomeDuplicado) {
-const usuariosExistentes = getData(SK.usuarios);
-const loginExistente = usuariosExistentes.find(function(u) { return u.employee_id === nomeDuplicado.id; });
-const aviso = 'Já existe um colaborador chamado "' + nomeDuplicado.name + '" (e-mail: ' + nomeDuplicado.email + (loginExistente ? ', login: ' + loginExistente.username : ', sem login criado ainda') + ').\n\nSe for a mesma pessoa, cancele e use o botão Editar (✏️) na lista de Colaboradores, em vez de cadastrar de novo — cadastrar novamente cria um registro separado e desconecta os dispositivos e checklists já vinculados a essa pessoa.\n\nSe for uma pessoa diferente com o mesmo nome, clique em OK para continuar o cadastro.';
-if (!confirm(aviso)) { return; }
-}
-const usuarios = getData(SK.usuarios);
-const usernameGerado = gerarUsernameColaborador(name);
-const novoId = Date.now();
-employees.push({ id: novoId, name: name, email: email, depto: depto, cargo: cargo, status: 'active', created_at: new Date().toISOString() });
-saveData(SK.employees, employees);
-addLog('Colaborador Cadastrado', 'Novo colaborador cadastrado: ' + name + ' (' + depto + ' - ' + cargo + ')', 'cadastro');
-const senhaGerada = gerarSenhaAleatoria();
-usuarios.push({ username: usernameGerado, password: senhaGerada, role: 'user', name: name, employee_id: novoId, email: email });
-saveData(SK.usuarios, usuarios);
-addLog('Usuário Cadastrado', 'Acesso ao sistema criado automaticamente para o colaborador "' + name + '" (login: ' + usernameGerado + ')', 'cadastro');
-enviarConviteAcesso(name, usernameGerado, email, senhaGerada);
-showToast('Colaborador ' + name + ' cadastrado! Login ' + usernameGerado + ' criado e convite com a senha provisória enviado por e-mail (veja em Configurações → Fila de E-mails).');
-document.getElementById('form-colab').reset();
-renderColaboradores();
-} catch (error) { console.error('Erro ao cadastrar colaborador:', error); showToast('Erro ao cadastrar colaborador. Tente novamente.'); }
 }
 function garantirOpcaoSelecionada(select, valor, rotulo) {
 if (!select || !valor) return;
@@ -3782,117 +3671,18 @@ return !employees.some(function(e) { return e.id === usuario.employee_id; });
 }
 function abrirModalEditarColab(id) {
 showToast('Colaboradores são editados no portal vpsistema.com.');
-return;
-const employees = getData(SK.employees);
-const emp = employees.find(function(e) { return e.id === id; });
-if (emp) {
-colabParaEditar = id;
-document.getElementById('editar-colab-nome').value = emp.name;
-document.getElementById('editar-colab-email').value = emp.email;
-const usuarios = getData(SK.usuarios);
-const usuario = usuarios.find(function(u) { return u.employee_id === id; });
-document.getElementById('editar-colab-login').value = usuario ? usuario.username : '—';
-garantirOpcaoSelecionada(document.getElementById('editar-colab-depto'), emp.depto);
-garantirOpcaoSelecionada(document.getElementById('editar-colab-cargo'), emp.cargo);
-document.getElementById('editar-colab-password').value = '';
-document.getElementById('modal-editar-colab').classList.add('active');
-}
 }
 function confirmarEditarColaborador() {
 showToast('Colaboradores são editados no portal vpsistema.com.');
-return;
-if (!colabParaEditar) return;
-const novoDepto = document.getElementById('editar-colab-depto').value;
-const novoCargo = document.getElementById('editar-colab-cargo').value;
-const novaSenha = document.getElementById('editar-colab-password').value.trim();
-if (!novoDepto || !novoCargo) { showToast('Por favor, selecione departamento e cargo'); return; }
-const employees = getData(SK.employees);
-const emp = employees.find(function(e) { return e.id === colabParaEditar; });
-if (emp) {
-const deptoAntigo = emp.depto;
-const cargoAntigo = emp.cargo;
-emp.depto = novoDepto;
-emp.cargo = novoCargo;
-saveData(SK.employees, employees);
-addLog('Colaborador Editado', 'Colaborador ' + emp.name + ' teve departamento alterado de ' + deptoAntigo + ' para ' + novoDepto + ' e cargo de ' + cargoAntigo + ' para ' + novoCargo, 'alteracao');
-const usuarios = getData(SK.usuarios);
-let usuario = usuarios.find(function(u) { return u.employee_id === colabParaEditar; });
-if (!usuario) {
-const usernameGerado = gerarUsernameColaborador(emp.name);
-const senhaFinal = novaSenha || gerarSenhaAleatoria();
-usuario = { username: usernameGerado, password: senhaFinal, role: 'user', name: emp.name, employee_id: emp.id, email: emp.email };
-usuarios.push(usuario);
-saveData(SK.usuarios, usuarios);
-addLog('Usuário Cadastrado', 'Conta de acesso criada retroativamente para o colaborador "' + emp.name + '" (login: ' + usernameGerado + '), pois ele ainda não possuía uma.', 'cadastro');
-enviarConviteAcesso(emp.name, usernameGerado, emp.email, senhaFinal);
-showToast('Este colaborador não tinha conta de acesso — uma foi criada agora (login: ' + usernameGerado + ').');
-} else if (novaSenha) {
-usuario.password = novaSenha;
-saveData(SK.usuarios, usuarios);
-addLog('Senha Alterada', 'A senha do colaborador ' + emp.name + ' foi alterada pelo administrador', 'alteracao');
-}
-showToast('Colaborador atualizado com sucesso!');
-fecharModal('modal-editar-colab');
-renderColaboradores();
-}
 }
 function abrirModalInativarColab(id, nome) {
 showToast('Colaboradores são inativados no portal vpsistema.com.');
-return;
-document.getElementById('inativar-colab-nome').value = nome;
-document.getElementById('inativar-colab-motivo').value = '';
-document.getElementById('modal-inativar-colab').classList.add('active');
-document.getElementById('modal-inativar-colab').dataset.colabId = id;
 }
 function confirmarInativarColab() {
 showToast('Colaboradores são inativados no portal vpsistema.com.');
-return;
-const motivo = document.getElementById('inativar-colab-motivo').value.trim();
-if (!motivo) { showToast('Por favor, informe o motivo da inativação.'); return; }
-const id = parseInt(document.getElementById('modal-inativar-colab').dataset.colabId);
-const employees = getData(SK.employees);
-const emp = employees.find(function(e) { return e.id === id; });
-if (emp) {
-emp.status = 'inactive';
-emp.observacao = motivo;
-saveData(SK.employees, employees);
-const usuarios = getData(SK.usuarios);
-const usuariosRestantes = usuarios.filter(function(u) { return u.employee_id !== id; });
-if (usuariosRestantes.length !== usuarios.length) { saveData(SK.usuarios, usuariosRestantes); addLog('Acesso Revogado', 'Acesso ao sistema do colaborador ' + emp.name + ' foi revogado devido à inativação', 'inativacao'); }
-addLog('Colaborador Inativado', 'Colaborador ' + emp.name + ' foi inativado. Motivo: ' + motivo, 'inativacao');
-showToast('Colaborador inativado com sucesso');
-fecharModal('modal-inativar-colab');
-renderColaboradores();
-}
 }
 function reativarColaborador(id) {
 showToast('Colaboradores são reativados no portal vpsistema.com.');
-return;
-if (!confirm('Deseja reativar este colaborador?')) return;
-const employees = getData(SK.employees);
-const emp = employees.find(function(e) { return e.id === id; });
-if (emp) {
-emp.status = 'active';
-delete emp.observacao;
-saveData(SK.employees, employees);
-addLog('Colaborador Reativado', 'Colaborador ' + emp.name + ' foi reativado', 'alteracao');
-showToast('Colaborador reativado com sucesso. Caso o acesso ao sistema tenha sido revogado, cadastre um novo usuário em Configurações.');
-renderColaboradores();
-}
-}
-function excluirColaborador(id) {
-if (bloquearSeNaoAdmin()) return;
-if (!confirm('Confirmar exclusão do colaborador?')) return;
-const allocations = getData(SK.allocations).filter(function(al) { return al.employee_id === id && al.status === 'active'; });
-if (allocations.length > 0) { showToast('Este colaborador possui alocações ativas. Desaloque os ativos antes de excluir.'); return; }
-const employees = getData(SK.employees);
-const emp = employees.find(function(e) { return e.id === id; });
-saveData(SK.employees, employees.filter(function(e) { return e.id !== id; }));
-const usuarios = getData(SK.usuarios);
-saveData(SK.usuarios, usuarios.filter(function(u) { return u.employee_id !== id; }));
-addLog('Colaborador Excluído', 'Colaborador ' + emp.name + ' foi excluído do sistema, junto com seu acesso ao sistema', 'exclusao');
-showToast('Colaborador excluído');
-renderColaboradores();
 }
 function renderAlocacoes() {
 sincronizarInativacoesPendentes();
@@ -4399,7 +4189,7 @@ window.MovDomain.aplicarAtomicamente(
 [{ chave: SK.assets, valor: r.assets }, { chave: SK.allocations, valor: r.allocations }, { chave: SK.assetHistory, valor: r.history }].concat(extras || [])
 );
 if (window.VP && VP.enabled && VP.ready && VP.whenSaved) {
-VP.whenSaved().then(function() { if (VP._saveErr) showToast('Movimentação salva neste navegador, mas a sincronização com o servidor falhou. Confira o selo de sincronização antes de continuar.'); });
+VP.whenSaved().then(function(resultados) { if (VP._saveErr || (resultados || []).some(function(r) { return r === false; })) showToast('Movimentação salva neste navegador, mas a sincronização com o servidor falhou. Confira o selo de sincronização antes de continuar.'); });
 }
 }
 let alocParaRealocar = null;
@@ -4547,7 +4337,7 @@ const alloc = getData(SK.allocations).find(function(al) { return al.asset_uid ==
 const emp = alloc ? getData(SK.employees).find(function(e) { return e.id == alloc.employee_id; }) : null;
 csv.push([a.uid, typeLabel(a.type), a.brand, a.model, a.serial, emp ? emp.name : '', emp ? emp.depto : '', STATUS_LABELS[a.status], a.valor || 0]);
 });
-const csvText = csv.map(function(row) { return row.join(';'); }).join('\n');
+const csvText = window.RelatoriosDomain.montarCsv(csv);
 const blob = new Blob(['\ufeff' + csvText], { type: 'text/csv;charset=utf-8;' });
 const link = document.createElement('a');
 link.href = URL.createObjectURL(blob);
@@ -4828,14 +4618,13 @@ const employees = getData(SK.employees);
 const colaborador = employees.find(function(e) { return e.id == colaboradorId; });
 if (!colaborador) { showToast('Colaborador não encontrado'); return; }
 const tickets = JSON.parse(localStorage.getItem(SK.tickets) || '[]');
-const ticketNumber = tickets.length + 1;
-const ticketId = 'TK-' + String(ticketNumber).padStart(3, '0');
+const ticketId = window.ChamadosDomain.proximoIdChamado(tickets, getData(SK.ticketsTrash));
 const slaHours = PRIORIDADES_CHAMADO[prioridade].sla;
 const slaDueAt = new Date(Date.now() + slaHours * 60 * 60 * 1000).toISOString();
 const anexosFinais = chamadoAnexos.slice();
 const newTicket = { id: ticketId, requester_id: colaboradorId, requester_name: colaborador.name, category: categoria, priority: prioridade, status: 'novo', subject: assunto, description: descricao, asset_uid: assetUid, anexos: anexosFinais, imagem: anexosFinais.length > 0 ? anexosFinais[0].dataUrl : null, sla_due_at: slaDueAt, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
 tickets.push(newTicket);
-localStorage.setItem(SK.tickets, JSON.stringify(tickets));
+try { localStorage.setItem(SK.tickets, JSON.stringify(tickets)); } catch (erroGravacao) { showToast('Não foi possível salvar o chamado: o armazenamento do navegador está cheio. Remova anexos e tente de novo.'); return; }
 addLog('Chamado Aberto', 'Novo chamado ' + ticketId + ' aberto por ' + colaborador.name + ': ' + assunto + (anexosFinais.length > 0 ? ' (' + anexosFinais.length + ' anexo(s))' : ''), 'chamado');
 showToast('Chamado aberto com sucesso!');
 document.getElementById('form-novo-chamado').reset();
@@ -5100,13 +4889,11 @@ renderBaseConhecimento();
 }
 function renderPainelTecnico() {
 const tickets = JSON.parse(localStorage.getItem(SK.tickets) || '[]');
-const abertos = tickets.filter(function(t) { return !['resolvido', 'fechado'].includes(t.status); }).length;
-const slaProximo = tickets.filter(function(t) { if (['resolvido', 'fechado'].includes(t.status)) return false; const slaDate = new Date(t.sla_due_at); const now = new Date(); const diffHours = (slaDate - now) / (1000 * 60 * 60); return diffHours <= 4 && diffHours > 0; }).length;
-const resolvidos7dias = tickets.filter(function(t) { if (t.status !== 'resolvido') return false; const resolvedDate = new Date(t.updated_at); const now = new Date(); const diffDays = (now - resolvedDate) / (1000 * 60 * 60 * 24); return diffDays <= 7; }).length;
-const ticketsResolvidos = tickets.filter(function(t) { return t.status === 'resolvido'; });
-let mttrTotal = 0;
-ticketsResolvidos.forEach(function(t) { const created = new Date(t.created_at); const resolved = new Date(t.updated_at); mttrTotal += (resolved - created) / (1000 * 60 * 60); });
-const mttr = ticketsResolvidos.length > 0 ? Math.round(mttrTotal / ticketsResolvidos.length) : 0;
+const ind = window.ChamadosDomain.indicadoresSuporte(tickets, Date.now(), window.SlaDomain.classificarSla);
+const abertos = ind.abertos;
+const slaProximo = ind.slaProximo;
+const resolvidos7dias = ind.resolvidos7dias;
+const mttr = ind.mttrHoras;
 document.getElementById('kpi-chamados-abertos').textContent = abertos;
 document.getElementById('kpi-sla-proximo').textContent = slaProximo;
 document.getElementById('kpi-resolvidos').textContent = resolvidos7dias;
@@ -5769,7 +5556,7 @@ h.condicao === 'avariado' ? 'Avariado' : 'Íntegro',
 h.autor
 ]);
 });
-const csvText = csv.map(function(row) { return row.join(';'); }).join('\n');
+const csvText = window.RelatoriosDomain.montarCsv(csv);
 const blob = new Blob(['\ufeff' + csvText], { type: 'text/csv;charset=utf-8;' });
 const link = document.createElement('a');
 link.href = URL.createObjectURL(blob);
@@ -5974,7 +5761,7 @@ created_at: agora,
 created_by: currentUser ? currentUser.name : 'Sistema'
 };
 const checklists = JSON.parse(localStorage.getItem(SK.checklists) || '{}');
-const ano = new Date(dataVal).getFullYear().toString();
+const ano = new Date(dataVal + 'T12:00:00').getFullYear().toString();
 if (!checklists[ano]) {
 checklists[ano] = { '1': [], '2': [] };
 }
@@ -6478,10 +6265,6 @@ pushNotification({ dedupKey: 'stock-esgotado-' + item.id, dedupMinutes: 360, typ
 } else if (item.status === 'Baixo') {
 pushNotification({ dedupKey: 'stock-baixo-' + item.id, dedupMinutes: 360, type: 'estoque', level: 'warning', title: 'Estoque baixo', message: nome + ' com apenas ' + item.quantity + ' unidade(s) restante(s).', page: 'estoque' });
 }
-if (ESTOQUE_ALERTA_EMAIL_TI && window.StockAlertDomain.cruzouNivelCritico(statusAnterior, item.status)) {
-const alerta = window.StockAlertDomain.montarAlertaEstoqueEmail(item);
-queueEmail(ESTOQUE_ALERTA_EMAIL_TI, alerta.subject, alerta.body, { tipo: 'alerta-estoque', itemId: item.id, nivel: item.status });
-}
 }
 
 /* ---------- LEMBRETES DE SLA ---------- */
@@ -6572,7 +6355,9 @@ if (tab === 'emails') renderFilaEmails();
 let chamadoAnexos = [];
 function previewImagemMultipla(input) {
 if (!input.files || input.files.length === 0) return;
-const arquivos = Array.from(input.files);
+let aceitos = 0;
+const arquivos = Array.from(input.files).filter(function(f) { const v = window.ChamadosDomain.validarAnexo(f, chamadoAnexos.length + aceitos); if (!v.ok) { showToast(f.name + ': ' + v.erro); return false; } aceitos++; return true; });
+if (arquivos.length === 0) { input.value = ''; return; }
 let pendentes = arquivos.length;
 arquivos.forEach(function(file) {
 const reader = new FileReader();
