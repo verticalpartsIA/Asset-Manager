@@ -112,7 +112,7 @@ export const TEMPLATE_PADRAO = {
   versao: 1,
   conteudo:
     'TERMO DE RESPONSABILIDADE PELO USO DE EQUIPAMENTOS\n\n' +
-    'Eu, {{colaborador_nome}}, documento {{colaborador_documento}}, cargo {{colaborador_cargo}}, declaro ter recebido da VerticalParts, em {{data}}, os equipamentos abaixo relacionados, nas condições descritas:\n\n' +
+    'Eu, {{colaborador_nome}}, CPF {{colaborador_documento}}, cargo {{colaborador_cargo}}, declaro ter recebido da VerticalParts, em {{data}}, os equipamentos abaixo relacionados, nas condições descritas:\n\n' +
     '{{equipamentos}}\n\n' +
     'Comprometo-me a: (i) utilizá-los exclusivamente para fins profissionais; (ii) zelar por sua conservação; (iii) comunicar imediatamente ao setor de TI qualquer defeito, perda, furto ou roubo; e (iv) devolvê-los quando solicitado ou ao término do vínculo, nas mesmas condições, ressalvado o desgaste natural.\n\n' +
     'Estou ciente de que danos causados por mau uso, negligência ou dolo poderão ser apurados na forma da lei e das políticas internas da empresa.'

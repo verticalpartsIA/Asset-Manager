@@ -32,6 +32,8 @@
 <script type="module" src="./js/domain/movimentacao.js?v=20261129c"></script>
 <script type="module" src="./js/domain/termos.js?v=20261129a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
+<!-- CPF e telefone (issue #56), testado em tests/domain/documentos.test.mjs -->
+<script type="module" src="./js/domain/documentos.js?v=20261129a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
 <script type="module" src="./js/domain/chamados.js?v=20261129c"></script>
 <script type="module" src="./js/domain/historicoImport.js?v=20261129c"></script>
@@ -898,7 +900,7 @@ tbody tr:hover { background: #FAFAF8; }
 <a class="nav-item" id="nav-estoque" onclick="showPage(&#39;estoque&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8L12 3 3 8l9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path><path d="M12 13v8"></path></svg><span>Estoque</span></a>
 <a class="nav-item" id="nav-colaboradores" onclick="showPage(&#39;colaboradores&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Colaboradores</span></a>
 <a class="nav-item" id="nav-alocacoes" onclick="showPage(&#39;alocacoes&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg><span>Alocações</span></a>
-<a class="nav-item" id="nav-termos" onclick="showPage(&#39;termos&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span>Termos de responsabilidade</span></a>
+<a class="nav-item" id="nav-termos" onclick="showPage(&#39;termos&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span>Termos</span></a>
 <a class="nav-item" id="nav-suporte" onclick="showPage(&#39;suporte&#39;, this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg><span>Suporte</span></a>
 <a class="nav-item" id="nav-historico" onclick="showPage(&#39;historico&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 15.5"></polyline></svg><span>Histórico de Ativos</span></a>
 <a class="nav-item" id="nav-checklists" onclick="showPage(&#39;checklists&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg><span>Checklists</span></a>
@@ -1855,8 +1857,8 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-colab">Colaborador (ativos) <span class="required-mark">*</span></label><select id="termo-colab" onchange="atualizarColaboradorTermo()"><option value="">Selecione...</option></select></div>
 <div id="termo-colab-dados" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(245, 197, 24, 0.12); border: 1px solid rgba(245, 197, 24, 0.45); font-size: 13px;"></div>
 <div class="form-grid" style="margin-bottom: 12px;">
-<div class="form-field"><label for="termo-doc">Documento (CPF/RG)</label><input type="text" id="termo-doc" placeholder="Documento do colaborador"></div>
-<div class="form-field"><label for="termo-tel">Telefone / WhatsApp</label><input type="text" id="termo-tel" placeholder="(00) 00000-0000"></div>
+<div class="form-field"><label for="termo-doc">CPF</label><input type="text" id="termo-doc" placeholder="000.000.000-00" inputmode="numeric" autocomplete="off" maxlength="14" oninput="mascararCampoTermo('termo-doc')" onblur="validarCpfTermo()" aria-describedby="termo-doc-erro"><div id="termo-doc-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
+<div class="form-field"><label for="termo-tel">Telefone / WhatsApp</label><input type="text" id="termo-tel" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="off" maxlength="15" oninput="mascararCampoTermo('termo-tel')" onblur="validarTelefoneTermo('termo-tel')" aria-describedby="termo-tel-erro"><div id="termo-tel-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
 </div>
 <div class="form-field" style="margin-bottom: 8px;"><label for="termo-busca-ativo">Equipamentos <span id="termo-contador">(0/10)</span> <span class="required-mark">*</span></label>
 <div style="display: flex; gap: 8px;"><input type="text" id="termo-busca-ativo" placeholder="Buscar ativo disponível (UID, marca, modelo)" oninput="renderSeletorAtivosTermo()" style="flex: 1;"></div></div>
@@ -1874,7 +1876,7 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="modal-title">Enviar para assinatura</div>
 <div class="modal-subtitle" id="termo-envio-sub"></div>
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-canal">Canal</label><select id="termo-envio-canal" onchange="atualizarCamposEnvioTermo()"><option value="WHATSAPP">WhatsApp</option><option value="EMAIL">E-mail</option></select></div>
-<div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-destino" id="termo-envio-destino-label">Telefone / WhatsApp</label><input type="text" id="termo-envio-destino"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-destino" id="termo-envio-destino-label">Telefone / WhatsApp</label><input type="text" id="termo-envio-destino" oninput="mascararDestinoEnvioTermo()" aria-describedby="termo-envio-destino-erro"><div id="termo-envio-destino-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-dias">Validade do link (dias)</label><input type="number" id="termo-envio-dias" min="1" max="30" value="7"></div>
 <div id="termo-envio-aviso" role="alert" style="display: none; color: #b45309; font-size: 12px; margin-bottom: 8px;"></div>
 <div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-envio&#39;)">Cancelar</button><button class="btn btn-primary" onclick="confirmarEnvioTermo()">Gerar link e enviar</button></div>
@@ -3685,6 +3687,7 @@ document.getElementById('termo-colab').innerHTML = '<option value="">Selecione..
 document.getElementById('termo-colab').value = preset && preset.colabId ? String(preset.colabId) : '';
 document.getElementById('termo-doc').value = '';
 document.getElementById('termo-tel').value = '';
+erroCampoTermo('termo-doc', ''); erroCampoTermo('termo-tel', '');
 document.getElementById('termo-busca-ativo').value = '';
 document.getElementById('termo-erro').style.display = 'none';
 if (preset && preset.uids) preset.uids.forEach(function(uid) { adicionarItemTermo(uid, true); });
@@ -3752,6 +3755,31 @@ if (!silencioso) { mostrarErroTermo(''); renderItensTermo(); renderSeletorAtivos
 function removerItemTermo(uid) {
 termoDraft.itens = termoDraft.itens.filter(function(i) { return i.asset_uid !== uid; });
 renderItensTermo(); renderSeletorAtivosTermo();
+}
+function erroCampoTermo(id, msg) {
+const inp = document.getElementById(id);
+const el = document.getElementById(id + '-erro');
+if (el) { el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none'; }
+inp.setAttribute('aria-invalid', msg ? 'true' : 'false');
+inp.style.borderColor = msg ? '#dc2626' : '';
+}
+function mascararCampoTermo(id) {
+const inp = document.getElementById(id);
+inp.value = id === 'termo-doc' ? window.DocumentosDomain.formatarCpf(inp.value) : window.DocumentosDomain.formatarTelefone(inp.value);
+if (inp.getAttribute('aria-invalid') === 'true') erroCampoTermo(id, '');
+}
+// Campos continuam opcionais (como antes); se preenchidos, precisam ser válidos.
+function validarCpfTermo() {
+const v = document.getElementById('termo-doc').value.trim();
+const ok = !v || window.DocumentosDomain.validarCpf(v);
+erroCampoTermo('termo-doc', ok ? '' : 'CPF inválido');
+return ok;
+}
+function validarTelefoneTermo(id) {
+const v = document.getElementById(id).value.trim();
+const ok = !v || window.DocumentosDomain.validarTelefoneBR(v).valido;
+erroCampoTermo(id, ok ? '' : 'Telefone inválido');
+return ok;
 }
 function mostrarErroTermo(msg) {
 const el = document.getElementById('termo-erro');
@@ -3839,6 +3867,8 @@ if (bloquearSeNaoAdmin()) return;
 mostrarErroTermo('');
 const emp = empDoTermo();
 if (!emp) { mostrarErroTermo('Selecione um colaborador ativo.'); return; }
+const cpfOk = validarCpfTermo(), telOk = validarTelefoneTermo('termo-tel');
+if (!cpfOk || !telOk) { mostrarErroTermo('Corrija os campos destacados antes de salvar.'); return; }
 const v = window.TermosDomain.validarItens(termoDraft.itens);
 if (!v.ok) { mostrarErroTermo(v.erro); return; }
 const permitidos = ativosSelecionaveisTermo().map(function(a) { return a.uid; });
@@ -3897,9 +3927,16 @@ const canal = document.getElementById('termo-envio-canal').value;
 const dest = document.getElementById('termo-envio-destino');
 const aviso = document.getElementById('termo-envio-aviso');
 document.getElementById('termo-envio-destino-label').textContent = canal === 'EMAIL' ? 'E-mail do colaborador' : 'Telefone / WhatsApp do colaborador';
-dest.value = canal === 'EMAIL' ? (t.colaborador_email || '') : (t.colaborador_telefone || '');
+dest.value = canal === 'EMAIL' ? (t.colaborador_email || '') : window.DocumentosDomain.formatarTelefone(t.colaborador_telefone || '');
+erroCampoTermo('termo-envio-destino', '');
 aviso.style.display = dest.value ? 'none' : 'block';
 aviso.textContent = dest.value ? '' : (canal === 'EMAIL' ? 'O colaborador não tem e-mail cadastrado. Informe um para enviar.' : 'O colaborador não tem telefone cadastrado. Informe um para enviar.');
+}
+function mascararDestinoEnvioTermo() {
+if (document.getElementById('termo-envio-canal').value === 'EMAIL') return;
+const inp = document.getElementById('termo-envio-destino');
+inp.value = window.DocumentosDomain.formatarTelefone(inp.value);
+erroCampoTermo('termo-envio-destino', '');
 }
 async function confirmarEnvioTermo() {
 if (bloquearSeNaoAdmin()) return;
@@ -3912,6 +3949,7 @@ const canal = document.getElementById('termo-envio-canal').value;
 const destino = document.getElementById('termo-envio-destino').value.trim();
 const dias = Math.max(1, Math.min(30, parseInt(document.getElementById('termo-envio-dias').value, 10) || window.TermosDomain.VALIDADE_PADRAO_DIAS));
 if (!destino) { showToast('Informe o ' + (canal === 'EMAIL' ? 'e-mail' : 'telefone') + ' do colaborador.'); return; }
+if (canal !== 'EMAIL' && !window.DocumentosDomain.validarTelefoneBR(destino).valido) { erroCampoTermo('termo-envio-destino', 'Telefone inválido'); return; }
 let est;
 try {
 est = window.MovDomain.revalidarAlocacoesTermo(estadoMovimentacao(), t, responsavelAtual());
