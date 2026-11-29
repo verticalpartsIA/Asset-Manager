@@ -33,7 +33,8 @@ function criarAmbiente(respostas) {
       getSession: async function () { return { data: { session: { access_token: 't' } } }; },
       getUser: async function () { return { data: { user: { id: 'u1', email: 'a@b.c' } } }; },
       setSession: async function () { return {}; },
-      signOut: async function () { return {}; }
+      signOut: async function () { chamadas.push({ tabela: 'auth', op: 'signOut' }); return {}; },
+      stopAutoRefresh: async function () { chamadas.push({ tabela: 'auth', op: 'stopAutoRefresh' }); }
     },
     from: function (t) { return cadeia(t); },
     schema: function () { return { from: function (t) { return cadeia(t); } }; }
@@ -53,6 +54,8 @@ function criarAmbiente(respostas) {
     location: { search: '', hash: '', hostname: 'localhost', href: 'http://localhost/', pathname: '/' },
     history: { replaceState: function () {} },
     localStorage: {
+      get length() { return Object.keys(armazenamento).length; },
+      key: function (i) { return Object.keys(armazenamento)[i] || null; },
       getItem: function (k) { return Object.prototype.hasOwnProperty.call(armazenamento, k) ? armazenamento[k] : null; },
       setItem: function (k, v) { armazenamento[k] = String(v); },
       removeItem: function (k) { delete armazenamento[k]; }
@@ -177,4 +180,25 @@ test('loadAll: erro ao ler a tabela tipada marca falha de carga', async () => {
   });
   await amb.VP.loadAll();
   assert.equal(amb.VP._loadErr, true);
+});
+
+test('signOut (AUTH-Q8): NÃO chama auth.signOut em nenhum escopo e apaga só a sessão local', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  amb.armazenamento['sb-ubdkoqxfwcraftesgmbw-auth-token'] = '{"access_token":"x"}';
+  amb.armazenamento['sb-ubdkoqxfwcraftesgmbw-auth-token-code-verifier'] = 'y';
+  amb.armazenamento['am_assets'] = '[]';
+  await amb.VP.signOut();
+  assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'auth' && c.op === 'signOut'; }), false);
+  assert.equal(amb.armazenamento['sb-ubdkoqxfwcraftesgmbw-auth-token'], undefined);
+  assert.equal(amb.armazenamento['sb-ubdkoqxfwcraftesgmbw-auth-token-code-verifier'], undefined);
+  assert.equal(amb.armazenamento['am_assets'], '[]');
+  assert.equal(amb.VP.authed, false);
+  assert.equal(amb.VP.session, null);
+});
+
+test('contas locais (am_usuarios) não são mais sincronizadas', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  const r = await amb.VP.save('am_usuarios', [{ username: 'x', password: 'y' }]);
+  assert.equal(r, undefined);
+  assert.equal(amb.chamadas.length, 0);
 });
