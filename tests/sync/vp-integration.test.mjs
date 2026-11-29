@@ -411,7 +411,7 @@ const UID_A = '3992e7bf-dec4-4c70-8cd7-ab800a2da66a';
 test('Lote 6: loadAll lê chamados da tabela, ignora o app_state e o servidor vazio zera o cache local', async () => {
   const amb = await iniciar(function (t, op) {
     if (t === 'app_state') return { data: [{ collection: 'tickets', data: [{ id: 'TK-999', subject: 'do app_state' }] }], error: null };
-    if (t === 'tickets') return { data: [{ details: { id: 'TK-001', subject: 'da tabela' } }], error: null };
+    if (t === 'support_tickets') return { data: [{ details: { id: 'TK-001', subject: 'da tabela' } }], error: null };
     return { data: [], error: null };
   });
   amb.armazenamento.am_comments = JSON.stringify([{ id: 'CMT-velho' }]); // cópia local de outra pessoa
@@ -423,7 +423,7 @@ test('Lote 6: loadAll lê chamados da tabela, ignora o app_state e o servidor va
 
 test('Lote 6: sem as tabelas (migration não aplicada) o app segue local, sem alarme e sem plano B', async () => {
   const amb = await iniciar(function (t, op) {
-    if (['tickets', 'tickets_trash', 'ticket_comments', 'articles'].indexOf(t) >= 0) return { data: null, error: { code: 'PGRST205', message: 'Could not find the table asset_manager.tickets' } };
+    if (['support_tickets', 'support_tickets_trash', 'support_ticket_comments', 'support_articles'].indexOf(t) >= 0) return { data: null, error: { code: 'PGRST205', message: 'Could not find the table asset_manager.tickets' } };
     return { data: [], error: null };
   });
   amb.armazenamento.am_tickets = JSON.stringify([{ id: 'TK-001' }]);
@@ -443,7 +443,7 @@ test('Lote 6: chamado novo vai por INSERT na tabela tickets, com requester_id uu
   amb.chamadas.length = 0;
   const r = await amb.VP.save('am_tickets', [{ id: 'TK-001', requester_id: UID_A, status: 'novo', subject: 's' }]);
   assert.equal(r, true);
-  const ins = amb.chamadas.filter(function (c) { return c.tabela === 'tickets' && c.op === 'insert'; });
+  const ins = amb.chamadas.filter(function (c) { return c.tabela === 'support_tickets' && c.op === 'insert'; });
   assert.equal(ins.length, 1);
   assert.equal(ins[0].args[0].requester_id, UID_A);
   assert.equal(ins[0].args[0].id, 'TK-001');
@@ -452,7 +452,7 @@ test('Lote 6: chamado novo vai por INSERT na tabela tickets, com requester_id uu
 
 test('Lote 6: falha do banco em chamado NÃO cai no app_state (lá todo mundo leria)', async () => {
   const amb = await iniciar(function (t, op) {
-    if (t === 'tickets' && op === 'insert') return { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
+    if (t === 'support_tickets' && op === 'insert') return { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
     return { data: [], error: null };
   });
   await amb.VP.loadAll();
@@ -460,7 +460,7 @@ test('Lote 6: falha do banco em chamado NÃO cai no app_state (lá todo mundo le
   assert.equal(await amb.VP.save('am_tickets', [{ id: 'TK-001', requester_id: UID_A }]), false);
   assert.equal(amb.VP._saveErr, true);
   const amb2 = await iniciar(function (t, op) {
-    if (t === 'tickets' && op === 'insert') return { data: null, error: { code: '08006', message: 'connection reset' } };
+    if (t === 'support_tickets' && op === 'insert') return { data: null, error: { code: '08006', message: 'connection reset' } };
     return { data: [], error: null };
   });
   await amb2.VP.loadAll();
@@ -474,7 +474,7 @@ test('Lote 6: comentário grava is_internal, ticket_id e o autor (uuid do perfil
   await amb.VP.loadAll();
   amb.chamadas.length = 0;
   await amb.VP.save('am_comments', [{ id: 'CMT-1', ticket_id: 'TK-001', is_internal: true, author_uid: UID_A, body: 'x' }]);
-  const ins = amb.chamadas.filter(function (c) { return c.tabela === 'ticket_comments' && c.op === 'insert'; });
+  const ins = amb.chamadas.filter(function (c) { return c.tabela === 'support_ticket_comments' && c.op === 'insert'; });
   assert.equal(ins.length, 1);
   assert.equal(ins[0].args[0].is_internal, true);
   assert.equal(ins[0].args[0].ticket_id, 'TK-001');
@@ -483,14 +483,14 @@ test('Lote 6: comentário grava is_internal, ticket_id e o autor (uuid do perfil
 
 test('Lote 6: chamado alterado vai por UPSERT; removido vira DELETE; lixeira só de staff', async () => {
   const amb = await iniciar(function (t, op) {
-    if (t === 'tickets' && op === 'select') return { data: [{ details: { id: 'TK-001', status: 'novo' } }, { details: { id: 'TK-002', status: 'novo' } }], error: null };
+    if (t === 'support_tickets' && op === 'select') return { data: [{ details: { id: 'TK-001', status: 'novo' } }, { details: { id: 'TK-002', status: 'novo' } }], error: null };
     return { data: [], error: null };
   });
   await amb.VP.loadAll();
   amb.chamadas.length = 0;
   await amb.VP.save('am_tickets', [{ id: 'TK-001', status: 'andamento' }]); // TK-001 mudou, TK-002 saiu
-  assert.equal(amb.chamadas.filter(function (c) { return c.tabela === 'tickets' && c.op === 'upsert'; }).length, 1);
-  assert.equal(amb.chamadas.filter(function (c) { return c.tabela === 'tickets' && c.op === 'delete'; }).length, 1);
+  assert.equal(amb.chamadas.filter(function (c) { return c.tabela === 'support_tickets' && c.op === 'upsert'; }).length, 1);
+  assert.equal(amb.chamadas.filter(function (c) { return c.tabela === 'support_tickets' && c.op === 'delete'; }).length, 1);
   amb.VP.session.role = 'user';
   amb.chamadas.length = 0;
   assert.equal(await amb.VP.save('am_tickets_trash', [{ id: 'TK-009' }]), true);
@@ -524,5 +524,5 @@ test('Lote 6: artigos iniciais (servidor vazio) ficam no cache e sobem uma vez q
   await amb.VP.loadAll();
   await new Promise(function (r) { setTimeout(r, 20); });
   assert.deepEqual(JSON.parse(amb.armazenamento.am_articles), [{ id: 'kb1', title: 'Padrão' }]);
-  assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'articles' && (c.op === 'upsert' || c.op === 'insert'); }), true);
+  assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'support_articles' && (c.op === 'upsert' || c.op === 'insert'); }), true);
 });
