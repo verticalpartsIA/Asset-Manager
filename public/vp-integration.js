@@ -98,6 +98,10 @@
 
   // O supabase-js v2 NÃO lança exceção quando o banco recusa algo: devolve { error }.
   // Toda chamada abaixo confere r.error e trata como falha.
+  // Banco ainda sem as tabelas do Lote 6 (migration não aplicada): o app segue em modo local para elas.
+  function ehTabelaAusente(err) {
+    return !!err && (err.code === 'PGRST205' || err.code === '42P01' || /could not find the table|does not exist/i.test(String(err.message || '')));
+  }
   function ehErroDePermissao(err) {
     return !!err && (err.code === '42501' || /row-level security|permission denied/i.test(String(err.message || '')));
   }
@@ -307,13 +311,30 @@
       }
     });
 
+    var semearArtigos = false;
     // Promovidas (issue #4): fonte de verdade são as tabelas tipadas (details).
     // Fallback p/ app_state se a tipada estiver vazia (transição/erro).
     for (var i = 0; i < PROMOTED_KEYS.length; i++) {
       var col = PROMOTED_KEYS[i], cfg = PROMOTED[col], arr = null;
       if (col === 'employees') continue;
       try { var t = await selectAllRows(cfg.table, 'details'); arr = t.map(function (x) { return x.details; }).filter(Boolean); }
-      catch (e) { arr = null; VP._loadErr = true; console.warn('[VP] leitura de ' + cfg.table + ' falhou:', e && e.message); }
+      catch (e) {
+        arr = null;
+        if (cfg.autoritativa && ehTabelaAusente(e)) { cfg.ausente = true; continue; } // sem tabela: segue local, sem alarme
+        VP._loadErr = true; console.warn('[VP] leitura de ' + cfg.table + ' falhou:', e && e.message);
+      }
+      if (cfg.autoritativa) {
+        cfg.ausente = false;
+        if (arr && col === 'articles' && !arr.length) {
+          // Base de conhecimento ainda vazia no servidor: os artigos iniciais do app ficam e, se for staff, sobem uma vez.
+          VP._baseline[col] = [];
+          if (staffSession) semearArtigos = true;
+        } else if (arr) { // o servidor manda: vale inclusive vazio (cópias locais de outra pessoa não ficam)
+          try { localStorage.setItem(SYNCED[col], JSON.stringify(arr)); } catch (e) {}
+          VP._baseline[col] = arr;
+        }
+        continue; // nunca usa o app_state para estas coleções
+      }
       if (arr && arr.length) {
         try { localStorage.setItem(SYNCED[col], JSON.stringify(arr)); } catch (e) {}
         VP._baseline[col] = arr;
@@ -328,6 +349,7 @@
     await VP.loadPortalEmployees();
     VP.ready = true;
     VP.updateSync();
+    if (semearArtigos) { try { VP.save(SYNCED.articles, JSON.parse(localStorage.getItem(SYNCED.articles) || '[]')); } catch (e) {} }
     return true;
   };
 
@@ -429,6 +451,18 @@
     }
   };
 
+  // Número do chamado vindo do banco (sequência única). null = banco sem a função ainda (modo local);
+  // qualquer outro erro é lançado: não se inventa número que possa colidir com o de outro navegador.
+  VP.proximoIdChamado = async function () {
+    if (!VP.authed || !client || PROMOTED.tickets.ausente) return null;
+    var r = await db().rpc('next_ticket_id');
+    if (r && r.error) {
+      if (ehTabelaAusente(r.error) || r.error.code === 'PGRST202' || r.error.code === '42883') return null;
+      throw r.error;
+    }
+    return (r && r.data) || null;
+  };
+
   VP.loadPortalEmployees = async function () {
     if (!VP.authed || !client) return false;
     try {
@@ -474,11 +508,30 @@
     };
   }
 
+  // ---- Chamados, comentários e artigos (Lote 6): tabelas por registro com RLS por perfil ----
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  function uuidOuNull(v) { return (typeof v === 'string' && UUID_RE.test(v)) ? v : null; }
+  function ticketToDb(t) { return { id: String(t.id), requester_id: uuidOuNull(t.requester_id), status: t.status || null, details: t }; }
+  function ticketTrashToDb(t) { return { id: String(t.id), requester_id: uuidOuNull(t.requester_id), details: t }; }
+  function commentToDb(c) {
+    return { id: String(c.id), ticket_id: String(c.ticket_id), is_internal: !!c.is_internal, details: c,
+             author_uid: uuidOuNull(c.author_uid) || uuidOuNull(VP.user && VP.user.id) };
+  }
+  function articleToDb(a) { return { id: String(a.id), details: a }; }
+  function idDe(r) { return r && r.id != null ? String(r.id) : null; }
+
   // Coleções promovidas: tipado = fonte de verdade, gravação por registro.
+  // `autoritativa`: o servidor manda (inclusive quando está vazio); `semPlanoB`: NUNCA cai no app_state
+  // (lá qualquer autenticado leria o dado); `novosComInsert`: registro novo vai por INSERT (o colaborador
+  // não tem permissão de UPDATE, então o upsert dele só funciona se não houver conflito).
   var PROMOTED = {
     assets:      { table: 'assets',      key: 'uid',    keyOf: function (r) { return r && r.uid; },        toDb: assetToDb,      prep: loadTypeMap },
     employees:   { table: 'employees',   key: 'app_id', keyOf: function (r) { return r && String(r.id); }, toDb: employeeToDb,   prep: loadRefMaps },
-    allocations: { table: 'allocations', key: 'app_id', keyOf: function (r) { return r && String(r.id); }, toDb: allocationToDb, prep: loadFkMaps }
+    allocations: { table: 'allocations', key: 'app_id', keyOf: function (r) { return r && String(r.id); }, toDb: allocationToDb, prep: loadFkMaps },
+    tickets:     { table: 'tickets',         key: 'id', keyOf: idDe, toDb: ticketToDb,      autoritativa: true, semPlanoB: true, novosComInsert: true },
+    ticketsTrash:{ table: 'tickets_trash',   key: 'id', keyOf: idDe, toDb: ticketTrashToDb, autoritativa: true, semPlanoB: true },
+    comments:    { table: 'ticket_comments', key: 'id', keyOf: idDe, toDb: commentToDb,     autoritativa: true, semPlanoB: true, novosComInsert: true },
+    articles:    { table: 'articles',        key: 'id', keyOf: idDe, toDb: articleToDb,     autoritativa: true, semPlanoB: true }
   };
   var PROMOTED_KEYS = Object.keys(PROMOTED);
 
@@ -500,12 +553,25 @@
   async function savePromoted(col, value) {
     if (!Array.isArray(value)) return true;
     var cfg = PROMOTED[col];
+    if (cfg.ausente) return true; // tabela ainda não existe no banco: só local
     try {
       if (cfg.prep) await cfg.prep();
       var d = diffByKey(VP._baseline[col], value, cfg.keyOf);
       if (d.changed.length) {
-        var up = await db().from(cfg.table).upsert(d.changed.map(cfg.toDb), { onConflict: cfg.key });
-        if (up && up.error) throw up.error;
+        var novos = d.changed, existentes = [];
+        if (cfg.novosComInsert) {
+          var jaSabidos = {}; (Array.isArray(VP._baseline[col]) ? VP._baseline[col] : []).forEach(function (r) { var k = cfg.keyOf(r); if (k != null) jaSabidos[k] = 1; });
+          novos = d.changed.filter(function (r) { return !jaSabidos[cfg.keyOf(r)]; });
+          existentes = d.changed.filter(function (r) { return jaSabidos[cfg.keyOf(r)]; });
+        }
+        if (cfg.novosComInsert && novos.length) {
+          var ins = await db().from(cfg.table).insert(novos.map(cfg.toDb));
+          if (ins && ins.error) throw ins.error;
+        } else if (!cfg.novosComInsert) { existentes = d.changed; }
+        if (existentes.length) {
+          var up = await db().from(cfg.table).upsert(existentes.map(cfg.toDb), { onConflict: cfg.key });
+          if (up && up.error) throw up.error;
+        }
       }
       if (d.removed.length) {
         var del = await db().from(cfg.table).delete().in(cfg.key, d.removed);
@@ -521,6 +587,7 @@
         console.warn('[VP] savePromoted ' + col + ' recusado pelo banco (permissão):', e && e.message);
         return false;
       }
+      if (cfg.semPlanoB) { console.warn('[VP] savePromoted ' + col + ' falhou (sem plano B no app_state):', e && e.message); return false; }
       console.warn('[VP] savePromoted ' + col + ' falhou; fallback app_state:', e && e.message);
       try {
         var fb = await db().from('app_state').upsert({ collection: col, data: value, updated_at: new Date().toISOString(), updated_by: (VP.user && VP.user.id) || null }, { onConflict: 'collection' });
@@ -616,7 +683,7 @@
 
   // Espelha a política de escrita do app_state no banco (migration 20261130000200).
   var SOMENTE_STAFF = { assets:1, allocations:1, employees:1, departamentos:1, cargos:1, tiposAtivo:1, termoTemplates:1,
-                        termos:1, uidsLiberados:1, sequenciaAtivos:1, supplies:1, articles:1, assetHistory:1 };
+                        termos:1, uidsLiberados:1, sequenciaAtivos:1, supplies:1, articles:1, assetHistory:1, ticketsTrash:1 };
 
   async function salvarAgora(storageKey, value) {
     if (!VP.enabled || !VP.ready) return;

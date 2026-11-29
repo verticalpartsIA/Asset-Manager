@@ -33,7 +33,7 @@
 <script type="module" src="./js/domain/termos.js?v=20261129a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
-<script type="module" src="./js/domain/chamados.js?v=20261129b"></script>
+<script type="module" src="./js/domain/chamados.js?v=20261129c"></script>
 <script type="module" src="./js/domain/historicoImport.js?v=20261129c"></script>
 <style id="vp-a11y">
   /* #23 — color-scheme acompanha o tema do app (controles/scrollbars nativos) */
@@ -1269,6 +1269,7 @@ Atualizar
 <button class="btn btn-outline btn-sm" onclick="filtrarMeusChamados(&#39;todos&#39;)">Todos</button>
 <button class="btn btn-outline btn-sm" onclick="filtrarMeusChamados(&#39;abertos&#39;)">Abertos</button>
 <button class="btn btn-outline btn-sm" onclick="filtrarMeusChamados(&#39;resolvidos&#39;)">Resolvidos</button>
+<button class="btn btn-outline btn-sm" id="btn-filtro-equipe" style="display: none;" onclick="filtrarMeusChamados(&#39;equipe&#39;)">Da minha equipe</button>
 </div>
 </div>
 <div id="meus-chamados-list"></div>
@@ -4439,7 +4440,7 @@ reader.onload = function(e) { preview.innerHTML = '<img src="' + e.target.result
 reader.readAsDataURL(input.files[0]);
 }
 }
-function criarChamado(event) {
+async function criarChamado(event) {
 event.preventDefault();
 let colaboradorId = document.getElementById('chamado-colaborador').value;
 if (currentUser && currentUser.role === 'user') {
@@ -4455,13 +4456,17 @@ const employees = getData(SK.employees);
 const colaborador = employees.find(function(e) { return e.id == colaboradorId; });
 if (!colaborador) { showToast('Colaborador não encontrado'); return; }
 const tickets = JSON.parse(localStorage.getItem(SK.tickets) || '[]');
-const ticketId = window.ChamadosDomain.proximoIdChamado(tickets, getData(SK.ticketsTrash));
+let ticketId = null;
+if (window.VP && VP.enabled && VP.ready && VP.proximoIdChamado) {
+try { ticketId = await VP.proximoIdChamado(); } catch (erroNumero) { showToast('Não foi possível obter o número do chamado agora. Tente de novo em instantes.'); return; }
+}
+if (!ticketId) ticketId = window.ChamadosDomain.proximoIdChamado(tickets, getData(SK.ticketsTrash));
 const slaHours = PRIORIDADES_CHAMADO[prioridade].sla;
 const slaDueAt = new Date(Date.now() + slaHours * 60 * 60 * 1000).toISOString();
 const anexosFinais = chamadoAnexos.slice();
 const newTicket = { id: ticketId, requester_id: colaboradorId, requester_name: colaborador.name, category: categoria, priority: prioridade, status: 'novo', subject: assunto, description: descricao, asset_uid: assetUid, anexos: anexosFinais, imagem: anexosFinais.length > 0 ? anexosFinais[0].dataUrl : null, sla_due_at: slaDueAt, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
 tickets.push(newTicket);
-try { localStorage.setItem(SK.tickets, JSON.stringify(tickets)); } catch (erroGravacao) { showToast('Não foi possível salvar o chamado: o armazenamento do navegador está cheio. Remova anexos e tente de novo.'); return; }
+try { saveData(SK.tickets, tickets); } catch (erroGravacao) { showToast('Não foi possível salvar o chamado: o armazenamento do navegador está cheio. Remova anexos e tente de novo.'); return; }
 addLog('Chamado Aberto', 'Novo chamado ' + ticketId + ' aberto por ' + colaborador.name + ': ' + assunto + (anexosFinais.length > 0 ? ' (' + anexosFinais.length + ' anexo(s))' : ''), 'chamado');
 showToast('Chamado aberto com sucesso!');
 document.getElementById('form-novo-chamado').reset();
@@ -4472,12 +4477,19 @@ showSuporteView('meus-chamados', document.getElementById('btn-tab-meus-chamados'
 }
 function renderMeusChamados() {
 const tickets = JSON.parse(localStorage.getItem(SK.tickets) || '[]');
-const meusTickets = tickets.filter(function(t) {
+const ehMeu = function(t) {
 if (currentUser.employee_id) { return t.requester_id == currentUser.employee_id; }
 return t.requester_id == currentUser.username || t.requester_name === currentUser.name;
-});
-let ticketsFiltrados = meusTickets;
-if (filtroMeusChamados === 'abertos') { ticketsFiltrados = meusTickets.filter(function(t) { return !['resolvido', 'fechado'].includes(t.status); }); }
+};
+const meusTickets = tickets.filter(ehMeu);
+// Gestor direto: o banco (RLS) já entrega os chamados da equipe; aqui só mostramos a aba quando existirem.
+const ticketsEquipe = (window.VP && VP.enabled) ? tickets.filter(function(t) { return !ehMeu(t); }) : [];
+const btnEquipe = document.getElementById('btn-filtro-equipe');
+if (btnEquipe) btnEquipe.style.display = ticketsEquipe.length ? 'inline-block' : 'none';
+if (filtroMeusChamados === 'equipe' && !ticketsEquipe.length) filtroMeusChamados = 'todos';
+let ticketsFiltrados = filtroMeusChamados === 'equipe' ? ticketsEquipe : meusTickets;
+if (filtroMeusChamados === 'equipe') { /* já filtrado acima */ }
+else if (filtroMeusChamados === 'abertos') { ticketsFiltrados = meusTickets.filter(function(t) { return !['resolvido', 'fechado'].includes(t.status); }); }
 else if (filtroMeusChamados === 'resolvidos') { ticketsFiltrados = meusTickets.filter(function(t) { return ['resolvido', 'fechado'].includes(t.status); }); }
 const container = document.getElementById('meus-chamados-list');
 if (ticketsFiltrados.length === 0) { container.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-muted);">Nenhum chamado encontrado</div>'; return; }
@@ -4524,7 +4536,7 @@ ticket.atendido_por = currentUser.username;
 ticket.atendido_por_nome = currentUser.name;
 if (ticket.status === 'novo') ticket.status = 'andamento';
 ticket.updated_at = new Date().toISOString();
-localStorage.setItem(SK.tickets, JSON.stringify(tickets));
+saveData(SK.tickets, tickets);
 addLog('Atendimento Assumido', 'Chamado ' + ticketId + ' foi assumido por ' + currentUser.name, 'chamado');
 showToast('Atendimento assumido com sucesso');
 verDetalhesChamado(ticketId);
@@ -4541,7 +4553,7 @@ ticket.atendido_por = currentUser.username;
 ticket.atendido_por_nome = currentUser.name;
 ticket.updated_at = new Date().toISOString();
 ticket.resolved_at = new Date().toISOString();
-localStorage.setItem(SK.tickets, JSON.stringify(tickets));
+saveData(SK.tickets, tickets);
 addLog('Chamado Encerrado', 'Chamado ' + ticketId + ' foi encerrado por ' + currentUser.name, 'chamado');
 showToast('Chamado encerrado com sucesso');
 verDetalhesChamado(ticketId);
@@ -4554,7 +4566,8 @@ const ticket = tickets.find(function(t) { return t.id === ticketId; });
 if (!ticket) return;
 if (currentUser && currentUser.role === 'user') {
 const ehDono = currentUser.employee_id ? (ticket.requester_id == currentUser.employee_id) : (ticket.requester_name === currentUser.name);
-if (!ehDono) { showToast('Você só pode visualizar seus próprios chamados.'); return; }
+// Com a sincronização ativa, o banco só entrega o que a pessoa pode ver (próprios e da equipe).
+if (!ehDono && !(window.VP && VP.enabled)) { showToast('Você só pode visualizar seus próprios chamados.'); return; }
 }
 const comments = JSON.parse(localStorage.getItem(SK.comments) || '[]');
 let ticketComments = comments.filter(function(c) { return c.ticket_id === ticketId; });
@@ -4607,7 +4620,7 @@ ticket.updated_at = new Date().toISOString();
 ticket.atendido_por = currentUser.username;
 ticket.atendido_por_nome = currentUser.name;
 if (newStatus === 'resolvido' || newStatus === 'fechado') { ticket.resolved_at = new Date().toISOString(); }
-localStorage.setItem(SK.tickets, JSON.stringify(tickets));
+saveData(SK.tickets, tickets);
 addLog('Chamado Atualizado', 'Chamado ' + ticketId + ' teve status alterado de ' + STATUS_CHAMADO[oldStatus].label + ' para ' + STATUS_CHAMADO[newStatus].label, 'chamado');
 showToast('Status atualizado com sucesso');
 verDetalhesChamado(ticketId);
@@ -4619,9 +4632,9 @@ const commentText = document.getElementById('novo-comentario').value.trim();
 if (!commentText) { showToast('Digite um comentário'); return; }
 const isInternal = document.getElementById('comentario-interno') ? document.getElementById('comentario-interno').checked : false;
 const comments = JSON.parse(localStorage.getItem(SK.comments) || '[]');
-const newComment = { id: 'CMT-' + Date.now(), ticket_id: ticketId, author_id: currentUser.username, author_name: currentUser.name, body: commentText, is_internal: isInternal, created_at: new Date().toISOString() };
+const newComment = { id: 'CMT-' + Date.now(), ticket_id: ticketId, author_id: currentUser.username, author_uid: currentUser.id || null, author_name: currentUser.name, body: commentText, is_internal: isInternal, created_at: new Date().toISOString() };
 comments.push(newComment);
-localStorage.setItem(SK.comments, JSON.stringify(comments));
+saveData(SK.comments, comments);
 addLog('Comentário Adicionado', 'Comentário adicionado ao chamado ' + ticketId + (isInternal ? ' (interno)' : ''), 'chamado');
 showToast('Comentário adicionado');
 verDetalhesChamado(ticketId);
@@ -4654,7 +4667,7 @@ const articles = JSON.parse(localStorage.getItem(SK.articles) || '[]');
 const article = articles.find(function(a) { return a.id === articleId; });
 if (!article) return;
 article.views++;
-localStorage.setItem(SK.articles, JSON.stringify(articles));
+saveData(SK.articles, articles);
 const podeEditar = currentUser && (currentUser.role === 'admin' || currentUser.role === 'tecnico');
 const acoes = podeEditar ? '<div class="modal-actions" style="margin-top: 20px;"><button class="btn btn-outline" onclick="fecharModal(\'modal-artigo-detalhes\'); abrirModalEditarArtigo(\'' + article.id + '\')"><span aria-hidden="true">✏️</span> Editar Artigo</button><button class="btn btn-danger-outline" onclick="excluirArtigoKB(\'' + article.id + '\')"><span aria-hidden="true">🗑️</span> Excluir Artigo</button></div>' : '';
 const content = document.getElementById('artigo-detalhes-content');
@@ -4706,7 +4719,7 @@ addLog('Artigo Editado', 'Artigo "' + titulo + '" da Base de Conhecimento foi ed
 articles.push({ id: 'kb' + Date.now(), title: titulo, category: categoria, content: conteudo, tags: tags, views: 0, autor: currentUser.name, created_at: new Date().toISOString() });
 addLog('Artigo Criado', 'Novo artigo "' + titulo + '" foi adicionado à Base de Conhecimento por ' + currentUser.name, 'cadastro');
 }
-localStorage.setItem(SK.articles, JSON.stringify(articles));
+saveData(SK.articles, articles);
 showToast('Artigo salvo com sucesso!');
 fecharModal('modal-editar-artigo');
 fecharModal('modal-artigo-detalhes');
@@ -4718,7 +4731,7 @@ if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'tecni
 if (!confirm('Confirmar exclusão deste artigo da Base de Conhecimento?')) return;
 const articles = JSON.parse(localStorage.getItem(SK.articles) || '[]');
 const article = articles.find(function(a) { return a.id === articleId; });
-localStorage.setItem(SK.articles, JSON.stringify(articles.filter(function(a) { return a.id !== articleId; })));
+saveData(SK.articles, articles.filter(function(a) { return a.id !== articleId; }));
 if (article) addLog('Artigo Excluído', 'Artigo "' + article.title + '" foi removido da Base de Conhecimento por ' + currentUser.name, 'exclusao');
 showToast('Artigo excluído');
 fecharModal('modal-artigo-detalhes');
@@ -4842,14 +4855,14 @@ const tickets = JSON.parse(localStorage.getItem(SK.tickets) || '[]');
 const ticket = tickets.find(function(t) { return t.id === ticketId; });
 if (!ticket) return;
 const ticketsRestantes = tickets.filter(function(t) { return t.id !== ticketId; });
-localStorage.setItem(SK.tickets, JSON.stringify(ticketsRestantes));
 const trash = getData(SK.ticketsTrash);
 ticket.deleted_at = new Date().toISOString();
 ticket.deleted_by = currentUser.name;
 ticket.deleted_by_role = currentUser.role;
 ticket.deleted_reason = motivoLimpo;
 trash.push(ticket);
-saveData(SK.ticketsTrash, trash);
+saveData(SK.ticketsTrash, trash); // lixeira primeiro: se falhar, o chamado ainda existe no servidor
+saveData(SK.tickets, ticketsRestantes);
 addLog('Chamado Movido para Lixeira', 'Chamado ' + ticket.id + ' (' + ticket.subject + ') foi movido para a lixeira por ' + currentUser.name + ' (' + roleLabel(currentUser.role) + '). Motivo: ' + motivoLimpo, 'exclusao');
 showToast('Chamado movido para a Lixeira');
 fecharModal('modal-chamado-detalhes');
@@ -4883,14 +4896,14 @@ let trash = getData(SK.ticketsTrash);
 const ticket = trash.find(function(t) { return t.id === ticketId; });
 if (!ticket) return;
 trash = trash.filter(function(t) { return t.id !== ticketId; });
-saveData(SK.ticketsTrash, trash);
 delete ticket.deleted_at;
 delete ticket.deleted_by;
 delete ticket.deleted_by_role;
 delete ticket.deleted_reason;
 const tickets = getData(SK.tickets);
 tickets.push(ticket);
-saveData(SK.tickets, tickets);
+saveData(SK.tickets, tickets); // ativa primeiro: se falhar, o chamado ainda está na lixeira do servidor
+saveData(SK.ticketsTrash, trash);
 addLog('Chamado Restaurado', 'Chamado ' + ticket.id + ' (' + ticket.subject + ') foi restaurado da lixeira por ' + currentUser.name, 'alteracao');
 showToast('Chamado restaurado com sucesso!');
 renderLixeira();

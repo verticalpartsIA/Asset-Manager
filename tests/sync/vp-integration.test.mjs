@@ -37,7 +37,7 @@ function criarAmbiente(respostas) {
       stopAutoRefresh: async function () { chamadas.push({ tabela: 'auth', op: 'stopAutoRefresh' }); }
     },
     from: function (t) { return cadeia(t); },
-    schema: function () { return { from: function (t) { return cadeia(t); } }; }
+    schema: function () { return { from: function (t) { return cadeia(t); }, rpc: function (n) { return cadeia('rpc:' + n); } }; }
   };
   const elementos = [];
   const documento = {
@@ -92,7 +92,7 @@ test('save (app_state): erro ao ler a cópia do servidor aborta e NÃO sobrescre
     if (t === 'app_state' && op === 'select') return { data: null, error: { message: 'timeout', code: '57014' } };
     return { data: null, error: null };
   });
-  const r = await amb.VP.save('am_tickets', TICKETS);
+  const r = await amb.VP.save('am_notifications', TICKETS);
   assert.equal(r, false);
   assert.equal(amb.VP._saveErr, true);
   assert.equal(amb.chamadas.some(function (c) { return c.op === 'upsert'; }), false);
@@ -104,7 +104,7 @@ test('save (app_state): erro no upsert vira falha (antes aparecia "Sincronizado"
     if (t === 'app_state' && op === 'upsert') return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
     return { data: null, error: null };
   });
-  const r = await amb.VP.save('am_tickets', TICKETS);
+  const r = await amb.VP.save('am_notifications', TICKETS);
   assert.equal(r, false);
   assert.equal(amb.VP._saveErr, true);
 });
@@ -115,7 +115,7 @@ test('save (app_state): sucesso devolve true e limpa o erro', async () => {
     return { data: null, error: null };
   });
   amb.VP._saveErr = true;
-  const r = await amb.VP.save('am_tickets', TICKETS);
+  const r = await amb.VP.save('am_notifications', TICKETS);
   assert.equal(r, true);
   assert.equal(amb.VP._saveErr, false);
 });
@@ -148,7 +148,7 @@ test('whenSaved devolve o resultado de cada gravação', async () => {
     if (t === 'app_state' && op === 'upsert') return { data: null, error: null };
     return { data: [], error: null };
   });
-  amb.VP._pending.push(amb.VP.save('am_tickets', TICKETS));
+  amb.VP._pending.push(amb.VP.save('am_notifications', TICKETS));
   amb.VP._pending.push(Promise.resolve(false));
   const res = await amb.VP.whenSaved();
   assert.deepEqual(Array.from(res), [true, false]);
@@ -224,9 +224,9 @@ const tick = function () { return new Promise(function (r) { setTimeout(r, 5); }
 test('fila: duas gravações da mesma coleção nunca correm em paralelo', async () => {
   const c = comporta();
   const amb = await iniciar(c.respostas);
-  const p1 = amb.VP.save('am_tickets', [{ id: 'TK-001' }]);
+  const p1 = amb.VP.save('am_notifications', [{ id: 'TK-001' }]);
   await tick();
-  const p2 = amb.VP.save('am_tickets', [{ id: 'TK-001' }, { id: 'TK-002' }]);
+  const p2 = amb.VP.save('am_notifications', [{ id: 'TK-001' }, { id: 'TK-002' }]);
   await tick();
   assert.equal(c.portas.length, 1, 'a segunda só começa depois da primeira');
   c.portas[0]();
@@ -240,10 +240,10 @@ test('fila: duas gravações da mesma coleção nunca correm em paralelo', async
 test('fila: gravações que chegam durante uma em andamento são unificadas na mais recente', async () => {
   const c = comporta();
   const amb = await iniciar(c.respostas);
-  const p1 = amb.VP.save('am_tickets', [{ id: 'A' }]);
+  const p1 = amb.VP.save('am_notifications', [{ id: 'A' }]);
   await tick();
-  const p2 = amb.VP.save('am_tickets', [{ id: 'A' }, { id: 'B' }]);
-  const p3 = amb.VP.save('am_tickets', [{ id: 'A' }, { id: 'B' }, { id: 'C' }]);
+  const p2 = amb.VP.save('am_notifications', [{ id: 'A' }, { id: 'B' }]);
+  const p3 = amb.VP.save('am_notifications', [{ id: 'A' }, { id: 'B' }, { id: 'C' }]);
   await tick();
   c.portas[0]();
   await tick();
@@ -257,7 +257,7 @@ test('fila: gravações que chegam durante uma em andamento são unificadas na m
 test('fila: coleções diferentes continuam em paralelo', async () => {
   const c = comporta();
   const amb = await iniciar(c.respostas);
-  const pa = amb.VP.save('am_tickets', [{ id: 'TK-1' }]);
+  const pa = amb.VP.save('am_notifications', [{ id: 'TK-1' }]);
   const pb = amb.VP.save('am_asset_history', [{ id: 'H1' }]);
   await tick();
   assert.equal(c.portas.length, 2);
@@ -273,8 +273,8 @@ test('fila: uma gravação que falha não trava as seguintes', async () => {
     if (t === 'app_state' && op === 'upsert') { n++; return n === 1 ? { data: null, error: { message: 'x', code: '500' } } : { data: null, error: null }; }
     return { data: null, error: null };
   });
-  const r1 = await amb.VP.save('am_tickets', [{ id: 'A' }]);
-  const r2 = await amb.VP.save('am_tickets', [{ id: 'A' }]);
+  const r1 = await amb.VP.save('am_notifications', [{ id: 'A' }]);
+  const r2 = await amb.VP.save('am_notifications', [{ id: 'A' }]);
   assert.equal(r1, false);
   assert.equal(r2, true);
 });
@@ -403,4 +403,126 @@ test('admin continua gravando coleções só-staff', async () => {
   const r = await amb.VP.save('am_departamentos', ['TI']);
   assert.equal(r, true);
   assert.equal(srv.escritas.length, 1);
+});
+
+// ===================== Lote 6: chamados, comentários e artigos por registro =====================
+const UID_A = '3992e7bf-dec4-4c70-8cd7-ab800a2da66a';
+
+test('Lote 6: loadAll lê chamados da tabela, ignora o app_state e o servidor vazio zera o cache local', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state') return { data: [{ collection: 'tickets', data: [{ id: 'TK-999', subject: 'do app_state' }] }], error: null };
+    if (t === 'tickets') return { data: [{ details: { id: 'TK-001', subject: 'da tabela' } }], error: null };
+    return { data: [], error: null };
+  });
+  amb.armazenamento.am_comments = JSON.stringify([{ id: 'CMT-velho' }]); // cópia local de outra pessoa
+  await amb.VP.loadAll();
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_tickets), [{ id: 'TK-001', subject: 'da tabela' }]);
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_comments), []); // tabela vazia manda
+  assert.equal(amb.VP._loadErr, false);
+});
+
+test('Lote 6: sem as tabelas (migration não aplicada) o app segue local, sem alarme e sem plano B', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (['tickets', 'tickets_trash', 'ticket_comments', 'articles'].indexOf(t) >= 0) return { data: null, error: { code: 'PGRST205', message: 'Could not find the table asset_manager.tickets' } };
+    return { data: [], error: null };
+  });
+  amb.armazenamento.am_tickets = JSON.stringify([{ id: 'TK-001' }]);
+  await amb.VP.loadAll();
+  assert.equal(amb.VP._loadErr, false);
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_tickets), [{ id: 'TK-001' }]); // cache local preservado
+  amb.chamadas.length = 0;
+  const r = await amb.VP.save('am_tickets', [{ id: 'TK-001' }, { id: 'TK-002' }]);
+  assert.equal(r, true);
+  assert.equal(amb.chamadas.length, 0); // nada gravado em lugar nenhum
+  assert.equal(await amb.VP.proximoIdChamado(), null);
+});
+
+test('Lote 6: chamado novo vai por INSERT na tabela tickets, com requester_id uuid', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  const r = await amb.VP.save('am_tickets', [{ id: 'TK-001', requester_id: UID_A, status: 'novo', subject: 's' }]);
+  assert.equal(r, true);
+  const ins = amb.chamadas.filter(function (c) { return c.tabela === 'tickets' && c.op === 'insert'; });
+  assert.equal(ins.length, 1);
+  assert.equal(ins[0].args[0].requester_id, UID_A);
+  assert.equal(ins[0].args[0].id, 'TK-001');
+  assert.equal(amb.chamadas.some(function (c) { return c.op === 'upsert'; }), false);
+});
+
+test('Lote 6: falha do banco em chamado NÃO cai no app_state (lá todo mundo leria)', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'tickets' && op === 'insert') return { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  assert.equal(await amb.VP.save('am_tickets', [{ id: 'TK-001', requester_id: UID_A }]), false);
+  assert.equal(amb.VP._saveErr, true);
+  const amb2 = await iniciar(function (t, op) {
+    if (t === 'tickets' && op === 'insert') return { data: null, error: { code: '08006', message: 'connection reset' } };
+    return { data: [], error: null };
+  });
+  await amb2.VP.loadAll();
+  amb2.chamadas.length = 0;
+  assert.equal(await amb2.VP.save('am_tickets', [{ id: 'TK-001', requester_id: UID_A }]), false);
+  assert.equal(amb2.chamadas.some(function (c) { return c.tabela === 'app_state'; }), false);
+});
+
+test('Lote 6: comentário grava is_internal, ticket_id e o autor (uuid do perfil)', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  await amb.VP.save('am_comments', [{ id: 'CMT-1', ticket_id: 'TK-001', is_internal: true, author_uid: UID_A, body: 'x' }]);
+  const ins = amb.chamadas.filter(function (c) { return c.tabela === 'ticket_comments' && c.op === 'insert'; });
+  assert.equal(ins.length, 1);
+  assert.equal(ins[0].args[0].is_internal, true);
+  assert.equal(ins[0].args[0].ticket_id, 'TK-001');
+  assert.equal(ins[0].args[0].author_uid, UID_A);
+});
+
+test('Lote 6: chamado alterado vai por UPSERT; removido vira DELETE; lixeira só de staff', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'tickets' && op === 'select') return { data: [{ details: { id: 'TK-001', status: 'novo' } }, { details: { id: 'TK-002', status: 'novo' } }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  amb.chamadas.length = 0;
+  await amb.VP.save('am_tickets', [{ id: 'TK-001', status: 'andamento' }]); // TK-001 mudou, TK-002 saiu
+  assert.equal(amb.chamadas.filter(function (c) { return c.tabela === 'tickets' && c.op === 'upsert'; }).length, 1);
+  assert.equal(amb.chamadas.filter(function (c) { return c.tabela === 'tickets' && c.op === 'delete'; }).length, 1);
+  amb.VP.session.role = 'user';
+  amb.chamadas.length = 0;
+  assert.equal(await amb.VP.save('am_tickets_trash', [{ id: 'TK-009' }]), true);
+  assert.equal(amb.chamadas.length, 0);
+});
+
+test('Lote 6: número do chamado vem da função do banco; erro real é lançado (não inventa número)', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'rpc:next_ticket_id') return { data: 'TK-007', error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.equal(await amb.VP.proximoIdChamado(), 'TK-007');
+  const amb2 = await iniciar(function (t) {
+    if (t === 'rpc:next_ticket_id') return { data: null, error: { code: '08006', message: 'connection reset' } };
+    return { data: [], error: null };
+  });
+  await amb2.VP.loadAll();
+  await assert.rejects(function () { return amb2.VP.proximoIdChamado(); });
+  const amb3 = await iniciar(function (t) {
+    if (t === 'rpc:next_ticket_id') return { data: null, error: { code: 'PGRST202', message: 'Could not find the function' } };
+    return { data: [], error: null };
+  });
+  await amb3.VP.loadAll();
+  assert.equal(await amb3.VP.proximoIdChamado(), null);
+});
+
+test('Lote 6: artigos iniciais (servidor vazio) ficam no cache e sobem uma vez quando quem entra é staff', async () => {
+  const amb = await iniciar(function () { return { data: [], error: null }; });
+  amb.armazenamento.am_articles = JSON.stringify([{ id: 'kb1', title: 'Padrão' }]);
+  await amb.VP.loadAll();
+  await new Promise(function (r) { setTimeout(r, 20); });
+  assert.deepEqual(JSON.parse(amb.armazenamento.am_articles), [{ id: 'kb1', title: 'Padrão' }]);
+  assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'articles' && (c.op === 'upsert' || c.op === 'insert'); }), true);
 });
