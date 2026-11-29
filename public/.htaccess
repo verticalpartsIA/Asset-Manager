@@ -18,6 +18,22 @@ DirectoryIndex index.html index.php
   </FilesMatch>
 </IfModule>
 
+<IfModule mod_headers.c>
+  # --- Cabecalhos de seguranca (ISSUE-028) ---
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Strict-Transport-Security "max-age=15552000"
+  # So o portal e este proprio dominio podem embutir o app em moldura (anti clickjacking)
+  Header always set Content-Security-Policy "frame-ancestors 'self' https://vpsistema.com https://*.vpsistema.com"
+  # CSP completa em modo RELATORIO: nao bloqueia nada, so aponta no console o que seria barrado.
+  # Depois de uma semana sem avisos legitimos, trocar para Content-Security-Policy.
+  Header always set Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.vpsistema.com; object-src 'none'; base-uri 'self'; form-action 'self'"
+  # Pagina publica de assinatura: o token esta na URL, entao nao pode vazar por Referer
+  <If "%{REQUEST_URI} =~ m#^/assinar#">
+    Header always set Referrer-Policy "no-referrer"
+  </If>
+</IfModule>
+
 # Força HTTPS
 <IfModule mod_rewrite.c>
   RewriteEngine On
