@@ -78,7 +78,7 @@
   function _dot(c) { return '<span style="width:8px;height:8px;border-radius:50%;background:' + c + ';display:inline-block"></span>'; }
   VP.updateSync = function () {
     var el = syncBadgeEl();
-    var synced = VP.enabled && VP.ready && !VP._saveErr;
+    var synced = VP.enabled && VP.ready && !VP._saveErr && !VP._loadErr;
     if (_syncHide) { clearTimeout(_syncHide); _syncHide = null; }
     if (synced) {
       el.style.display = 'flex';
@@ -92,9 +92,15 @@
       el.style.cursor = 'pointer';
       el.title = 'Suas alterações estão salvas só neste navegador. Reentre pelo card do vpsistema.com para sincronizar com o servidor.';
       el.onclick = function () { try { window.open('https://vpsistema.com', '_blank', 'noopener'); } catch (e) {} };
-      el.innerHTML = _dot('#f59e0b') + (VP._saveErr ? 'Falha ao sincronizar' : 'Não sincronizado') + ' — reentrar';
+      el.innerHTML = _dot('#f59e0b') + ((VP._saveErr || VP._loadErr) ? 'Falha ao sincronizar' : 'Não sincronizado') + ' — reentrar';
     }
   };
+
+  // O supabase-js v2 NÃO lança exceção quando o banco recusa algo: devolve { error }.
+  // Toda chamada abaixo confere r.error e trata como falha.
+  function ehErroDePermissao(err) {
+    return !!err && (err.code === '42501' || /row-level security|permission denied/i.test(String(err.message || '')));
+  }
 
   // Lê TODAS as linhas de uma tabela em páginas de 1000 (issue #6). O PostgREST
   // limita cada select a ~1000 linhas por padrão; sem paginar, coleções grandes
@@ -104,6 +110,7 @@
     var PAGE = 1000, from = 0, out = [];
     while (true) {
       var r = await db().from(table).select(columns).range(from, from + PAGE - 1);
+      if (r && r.error) throw r.error;
       var rows = (r && r.data) || [];
       out = out.concat(rows);
       if (rows.length < PAGE) break;
@@ -268,8 +275,12 @@
     if (!VP.authed) return;
     var staffSession = !!(VP.session && (VP.session.role === 'admin' || VP.session.role === 'tecnico'));
     var rows = [];
-    try { var r = await db().from('app_state').select('collection,data'); rows = r.data || []; }
-    catch (e) { console.warn('[VP] app_state indisponível; seguindo com colaboradores do portal:', e && e.message); rows = []; }
+    VP._loadErr = false;
+    try {
+      var r = await db().from('app_state').select('collection,data');
+      if (r.error) throw r.error;
+      rows = r.data || [];
+    } catch (e) { console.warn('[VP] app_state indisponível; seguindo com colaboradores do portal:', e && e.message); rows = []; VP._loadErr = true; }
     var map = {};
     rows.forEach(function (row) { map[row.collection] = row.data; });
 
@@ -288,7 +299,7 @@
       var col = PROMOTED_KEYS[i], cfg = PROMOTED[col], arr = null;
       if (col === 'employees') continue;
       try { var t = await selectAllRows(cfg.table, 'details'); arr = t.map(function (x) { return x.details; }).filter(Boolean); }
-      catch (e) { arr = null; }
+      catch (e) { arr = null; VP._loadErr = true; console.warn('[VP] leitura de ' + cfg.table + ' falhou:', e && e.message); }
       if (arr && arr.length) {
         try { localStorage.setItem(SYNCED[col], JSON.stringify(arr)); } catch (e) {}
         VP._baseline[col] = arr;
@@ -372,7 +383,8 @@
     if (!Array.isArray(employees) || !employees.length) return;
     try {
       await loadRefMaps();
-      await db().from('employees').upsert(employees.map(employeeToDb), { onConflict: 'app_id' });
+      var m = await db().from('employees').upsert(employees.map(employeeToDb), { onConflict: 'app_id' });
+      if (m && m.error && !ehErroDePermissao(m.error)) throw m.error;
     } catch (e) {
       console.warn('[VP] espelho de colaboradores do portal falhou:', e && e.message);
     }
@@ -472,22 +484,36 @@
   // Grava a coleção promovida POR REGISTRO. Fail-safe: se algo falhar, cai no
   // app_state (a coleção inteira) — o dado nunca se perde; só aí reamplifica.
   async function savePromoted(col, value) {
-    if (!Array.isArray(value)) return;
+    if (!Array.isArray(value)) return true;
     var cfg = PROMOTED[col];
     try {
       if (cfg.prep) await cfg.prep();
       var d = diffByKey(VP._baseline[col], value, cfg.keyOf);
-      if (d.changed.length) await db().from(cfg.table).upsert(d.changed.map(cfg.toDb), { onConflict: cfg.key });
-      if (d.removed.length) await db().from(cfg.table).delete().in(cfg.key, d.removed);
+      if (d.changed.length) {
+        var up = await db().from(cfg.table).upsert(d.changed.map(cfg.toDb), { onConflict: cfg.key });
+        if (up && up.error) throw up.error;
+      }
+      if (d.removed.length) {
+        var del = await db().from(cfg.table).delete().in(cfg.key, d.removed);
+        if (del && del.error) throw del.error;
+      }
       VP._baseline[col] = value;
       VP._saveErr = false; VP.updateSync();
+      return true;
     } catch (e) {
-      console.warn('[VP] savePromoted ' + col + ' falhou; fallback app_state:', e && e.message);
       VP._saveErr = true; VP.updateSync();
+      if (ehErroDePermissao(e)) {
+        // Sem permissão (RLS): não grava a coleção inteira no app_state como plano B.
+        console.warn('[VP] savePromoted ' + col + ' recusado pelo banco (permissão):', e && e.message);
+        return false;
+      }
+      console.warn('[VP] savePromoted ' + col + ' falhou; fallback app_state:', e && e.message);
       try {
-        await db().from('app_state').upsert({ collection: col, data: value, updated_at: new Date().toISOString(), updated_by: (VP.user && VP.user.id) || null }, { onConflict: 'collection' });
+        var fb = await db().from('app_state').upsert({ collection: col, data: value, updated_at: new Date().toISOString(), updated_by: (VP.user && VP.user.id) || null }, { onConflict: 'collection' });
+        if (fb && fb.error) throw fb.error;
         VP._baseline[col] = value;
-      } catch (e2) {}
+      } catch (e2) { console.warn('[VP] plano B (app_state) de ' + col + ' também falhou:', e2 && e2.message); }
+      return false;
     }
   }
 
@@ -498,7 +524,7 @@
     if (col === 'employees') return; // colaboradores vêm do public.profiles (portal vpsistema.com)
 
     // Promovidas (issue #4): gravação por registro nas tabelas tipadas.
-    if (PROMOTED[col]) { await savePromoted(col, value); return; }
+    if (PROMOTED[col]) { return await savePromoted(col, value); }
 
     // Não-promovidas — merge por registro (issue #2): relê a cópia do servidor
     // e aplica só as mudanças deste cliente. Fail-safe: cai na gravação direta.
@@ -506,25 +532,30 @@
     try {
       var idOf = idResolver(col);
       if (idOf && Array.isArray(value)) {
-        var cur = null;
+        var cur = null, leituraOk = true;
         try {
           var r = await db().from('app_state').select('data').eq('collection', col).maybeSingle();
+          if (r && r.error) throw r.error;
           cur = r && r.data ? r.data.data : null;
-        } catch (e) { cur = null; }
+        } catch (e) { leituraOk = false; console.warn('[VP] leitura de app_state antes de gravar falhou:', col, e && e.message); }
+        // Sem a cópia do servidor não dá para mesclar: gravar a cópia local por cima apagaria o que outros salvaram.
+        if (!leituraOk) { VP._saveErr = true; VP.updateSync(); return false; }
         toWrite = vpMerge(VP._baseline[col], value, cur, idOf);
       }
     } catch (e) { toWrite = value; }
 
     try {
-      await db().from('app_state').upsert({
+      var w = await db().from('app_state').upsert({
         collection: col,
         data: toWrite,
         updated_at: new Date().toISOString(),
         updated_by: (VP.user && VP.user.id) || null
       }, { onConflict: 'collection' });
+      if (w && w.error) throw w.error;
       VP._baseline[col] = value; // baseline = visão deste cliente (não o merge)
       VP._saveErr = false; VP.updateSync();
-    } catch (e) { console.warn('[VP] save app_state falhou:', col, e && e.message); VP._saveErr = true; VP.updateSync(); }
+      return true;
+    } catch (e) { console.warn('[VP] save app_state falhou:', col, e && e.message); VP._saveErr = true; VP.updateSync(); return false; }
   };
 
   // Envolve getData/saveData do app (definidos no script inline) para
@@ -532,6 +563,7 @@
   // Gravações remotas em andamento; whenSaved() resolve quando todas terminam
   // (falhas ficam em VP._saveErr — VP.save não lança).
   VP._pending = [];
+  // Resolve com um array: false = aquela gravação foi recusada ou falhou.
   VP.whenSaved = function () {
     var lote = VP._pending.splice(0);
     return Promise.all(lote);

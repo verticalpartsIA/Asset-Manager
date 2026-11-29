@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+
+// Carrega public/vp-integration.js num contexto isolado, com um cliente Supabase
+// falso. `respostas(tabela, operacao)` decide o que cada chamada devolve:
+// { data, error } como o supabase-js v2 (que NÃO lança exceção em erro do banco).
+const CODIGO = fs.readFileSync(new URL('../../public/vp-integration.js', import.meta.url), 'utf8');
+
+function criarAmbiente(respostas) {
+  const chamadas = [];
+  function cadeia(tabela) {
+    const estado = { tabela: tabela, op: 'select', args: null };
+    const c = {};
+    ['select', 'eq', 'in', 'range', 'maybeSingle', 'single', 'order', 'limit'].forEach(function (m) {
+      c[m] = function () { if (m === 'select' && estado.op === 'select') estado.args = arguments; return c; };
+    });
+    c.upsert = function (payload) { estado.op = 'upsert'; estado.args = payload; return c; };
+    c.insert = function (payload) { estado.op = 'insert'; estado.args = payload; return c; };
+    c.update = function (payload) { estado.op = 'update'; estado.args = payload; return c; };
+    c.delete = function () { estado.op = 'delete'; return c; };
+    c.then = function (ok, ko) {
+      chamadas.push({ tabela: estado.tabela, op: estado.op, args: estado.args });
+      let r;
+      try { r = respostas(estado.tabela, estado.op, estado.args) || { data: null, error: null }; } catch (e) { return Promise.reject(e).then(ok, ko); }
+      return Promise.resolve(r).then(ok, ko);
+    };
+    return c;
+  }
+  const cliente = {
+    auth: {
+      getSession: async function () { return { data: { session: { access_token: 't' } } }; },
+      getUser: async function () { return { data: { user: { id: 'u1', email: 'a@b.c' } } }; },
+      setSession: async function () { return {}; },
+      signOut: async function () { return {}; }
+    },
+    from: function (t) { return cadeia(t); },
+    schema: function () { return { from: function (t) { return cadeia(t); } }; }
+  };
+  const elementos = [];
+  const documento = {
+    getElementById: function () { return null; },
+    createElement: function () { const e = { style: {}, setAttribute: function () {}, innerHTML: '' }; elementos.push(e); return e; },
+    body: { appendChild: function () {} },
+    documentElement: { appendChild: function () {} },
+    title: ''
+  };
+  const armazenamento = {};
+  const sandbox = {
+    window: { supabase: { createClient: function () { return cliente; } } },
+    document: documento,
+    location: { search: '', hash: '', hostname: 'localhost', href: 'http://localhost/', pathname: '/' },
+    history: { replaceState: function () {} },
+    localStorage: {
+      getItem: function (k) { return Object.prototype.hasOwnProperty.call(armazenamento, k) ? armazenamento[k] : null; },
+      setItem: function (k, v) { armazenamento[k] = String(v); },
+      removeItem: function (k) { delete armazenamento[k]; }
+    },
+    console: { warn: function () {}, log: function () {}, error: function () {} },
+    URL: URL, URLSearchParams: URLSearchParams, setTimeout: setTimeout, clearTimeout: clearTimeout
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(CODIGO, sandbox);
+  return { VP: sandbox.window.VP, chamadas: chamadas, armazenamento: armazenamento };
+}
+
+async function iniciar(respostas) {
+  const base = function (t, op, args) {
+    if (t === 'profiles') {
+      // select('*') = perfil do usuário logado (.single()); select('id,...') = lista paginada do portal
+      if (args && args[0] === '*') return { data: { id: 'u1', level: 'Administrador', name: 'Admin', department: 'TI', is_active: true }, error: null };
+      return { data: [], error: null };
+    }
+    return respostas(t, op, args);
+  };
+  const amb = criarAmbiente(base);
+  const ok = await amb.VP.bootExistingSession();
+  assert.equal(ok, true);
+  amb.VP.ready = true;
+  amb.chamadas.length = 0;
+  return amb;
+}
+
+const TICKETS = [{ id: 'TK-001', subject: 'x' }];
+
+test('save (app_state): erro ao ler a cópia do servidor aborta e NÃO sobrescreve', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state' && op === 'select') return { data: null, error: { message: 'timeout', code: '57014' } };
+    return { data: null, error: null };
+  });
+  const r = await amb.VP.save('am_tickets', TICKETS);
+  assert.equal(r, false);
+  assert.equal(amb.VP._saveErr, true);
+  assert.equal(amb.chamadas.some(function (c) { return c.op === 'upsert'; }), false);
+});
+
+test('save (app_state): erro no upsert vira falha (antes aparecia "Sincronizado")', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state' && op === 'select') return { data: { data: [] }, error: null };
+    if (t === 'app_state' && op === 'upsert') return { data: null, error: { message: 'new row violates row-level security policy', code: '42501' } };
+    return { data: null, error: null };
+  });
+  const r = await amb.VP.save('am_tickets', TICKETS);
+  assert.equal(r, false);
+  assert.equal(amb.VP._saveErr, true);
+});
+
+test('save (app_state): sucesso devolve true e limpa o erro', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state' && op === 'select') return { data: { data: [] }, error: null };
+    return { data: null, error: null };
+  });
+  amb.VP._saveErr = true;
+  const r = await amb.VP.save('am_tickets', TICKETS);
+  assert.equal(r, true);
+  assert.equal(amb.VP._saveErr, false);
+});
+
+test('savePromoted: recusa por permissão NÃO grava a coleção inteira no app_state', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'assets' && op === 'upsert') return { data: null, error: { message: 'permission denied for table assets', code: '42501' } };
+    return { data: [], error: null };
+  });
+  const r = await amb.VP.save('am_assets', [{ uid: 'VP-NB-2026-001', type: 'NB', status: 'available' }]);
+  assert.equal(r, false);
+  assert.equal(amb.VP._saveErr, true);
+  assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'app_state' && c.op === 'upsert'; }), false);
+});
+
+test('savePromoted: outro erro do banco usa o plano B (app_state) e continua marcando falha', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'assets' && op === 'upsert') return { data: null, error: { message: 'connection reset', code: '08006' } };
+    return { data: [], error: null };
+  });
+  const r = await amb.VP.save('am_assets', [{ uid: 'VP-NB-2026-001', type: 'NB', status: 'available' }]);
+  assert.equal(r, false);
+  assert.equal(amb.VP._saveErr, true);
+  assert.equal(amb.chamadas.some(function (c) { return c.tabela === 'app_state' && c.op === 'upsert'; }), true);
+});
+
+test('whenSaved devolve o resultado de cada gravação', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state' && op === 'select') return { data: { data: [] }, error: null };
+    if (t === 'app_state' && op === 'upsert') return { data: null, error: null };
+    return { data: [], error: null };
+  });
+  amb.VP._pending.push(amb.VP.save('am_tickets', TICKETS));
+  amb.VP._pending.push(Promise.resolve(false));
+  const res = await amb.VP.whenSaved();
+  assert.deepEqual(Array.from(res), [true, false]);
+});
+
+test('loadAll: erro ao ler app_state marca falha de carga e o selo deixa de ser "sincronizado"', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state') return { data: null, error: { message: 'boom', code: 'XX000' } };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.equal(amb.VP._loadErr, true);
+});
+
+test('loadAll: leitura normal não marca falha', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'app_state') return { data: [{ collection: 'supplies', data: [] }], error: null };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.equal(amb.VP._loadErr, false);
+});
+
+test('loadAll: erro ao ler a tabela tipada marca falha de carga', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'app_state') return { data: [], error: null };
+    if (t === 'assets') return { data: null, error: { message: 'boom', code: 'XX000' } };
+    return { data: [], error: null };
+  });
+  await amb.VP.loadAll();
+  assert.equal(amb.VP._loadErr, true);
+});
