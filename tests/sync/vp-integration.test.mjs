@@ -382,3 +382,25 @@ test('checklists: loadAll converte lista do servidor para o objeto que a tela us
   assert.deepEqual(JSON.parse(amb.armazenamento['am_checklists']), antigo);
   assert.equal(amb.VP._baseline.checklists[0].ano, '2026');
 });
+
+// ---- Lote 8: Colaborador não tenta gravar coleções só-staff ----
+test('colaborador (user) não grava coleção só-staff nem acusa erro; checklists continuam gravando', async () => {
+  const srv = servidorChecklists(null);
+  const amb = await iniciar(srv.respostas);
+  amb.VP.session = Object.assign({}, amb.VP.session, { role: 'user' });
+  const r1 = await amb.VP.save('am_departamentos', ['TI']);
+  assert.equal(r1, true);
+  assert.notEqual(amb.VP._saveErr, true);
+  assert.equal(amb.chamadas.some((c) => c.op === 'upsert' || c.op === 'insert'), false, 'nada foi enviado ao banco');
+  const r2 = await amb.VP.save('am_checklists', { '2026': { '1': [{ id: 'CHK-1', semestre: '1', data: '2026-01-02' }], '2': [] } });
+  assert.equal(r2, true);
+  assert.equal(srv.escritas.length, 1);
+});
+
+test('admin continua gravando coleções só-staff', async () => {
+  const srv = servidorChecklists(null);
+  const amb = await iniciar(srv.respostas);
+  const r = await amb.VP.save('am_departamentos', ['TI']);
+  assert.equal(r, true);
+  assert.equal(srv.escritas.length, 1);
+});
