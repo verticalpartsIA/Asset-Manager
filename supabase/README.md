@@ -15,6 +15,7 @@ usuário reusa `public.profiles` — nada em `public` é alterado.
 | `20260810140305_asset_manager_mirror_keys.sql` | ✅ | `app_id`/`details` p/ espelho de employees/allocations (issue #3) |
 | `20260810150000_asset_manager_rls_by_role.sql` | ✅ | RLS por papel (issue #1) — leitura p/ todos, escrita só staff (Administrador via `profiles.level`); `app_state` mantém insert/update abertos, delete só staff |
 | `20261002163713_asset_manager_termos_assinatura.sql` | ✅ | Termos de responsabilidade (issue #46): `termo_assinaturas`, RPCs públicas `termo_publico_obter`/`termo_publico_assinar` (token com hash, expiração, IP/UA, rate limit). Aplicada em 2026-10-02. |
+| `20261129033003_asset_manager_app_state_termos_somente_staff.sql` | ✅ | `app_state`: a coleção `termos` passa a ser lida e gravada só por staff; as demais coleções não mudam. Aplicada em 2026-11-29 (versão 20261129033003). Reversão no comentário do arquivo. |
 
 ## Como aplicar
 
