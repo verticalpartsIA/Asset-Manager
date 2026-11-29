@@ -5674,7 +5674,7 @@ function abrirPreviewChecklist(ano, semestre, idx, campo, campoEm, labelPapel) {
 const checklists = JSON.parse(localStorage.getItem(SK.checklists) || '{}');
 const item = checklists[ano] && checklists[ano][semestre] && checklists[ano][semestre][idx];
 if (!item) { showToast('Checklist não encontrado.'); return; }
-previewCienciaPendente = { ano: ano, semestre: semestre, idx: idx, campo: campo, campoEm: campoEm, labelPapel: labelPapel };
+previewCienciaPendente = { checklistId: item.id, campo: campo, campoEm: campoEm, labelPapel: labelPapel };
 const dataFmt = new Date(item.data + 'T12:00:00').toLocaleDateString('pt-BR');
 const secoes = [
 { titulo: 'Limpeza', itens: ['Teclado limpo', 'Mouse limpo', 'Monitor limpo', 'Ventoinhas limpas'], marcados: item.limpeza || [] },
@@ -5730,13 +5730,21 @@ function confirmarCienciaViaPreview() {
 if (!previewCienciaPendente) return;
 const p = previewCienciaPendente;
 fecharModal('modal-checklist-preview');
-confirmarCienciaChecklist(p.ano, p.semestre, p.idx, p.campo, p.campoEm, p.labelPapel);
+confirmarCienciaChecklist(p.checklistId, p.campo, p.campoEm, p.labelPapel);
 previewCienciaPendente = null;
 }
-function confirmarCienciaChecklist(ano, semestre, idx, campo, campoEm, labelPapel) {
+// A ciência é dada ao checklist pelo id (e não por ano/semestre/posição, que muda com exclusões e novos logins).
+function acharChecklistPorId(checklists, id) {
+for (const ano in checklists) { for (const sem in checklists[ano]) {
+const item = (checklists[ano][sem] || []).find(function(c) { return c.id === id; });
+if (item) return item;
+} }
+return null;
+}
+function confirmarCienciaChecklist(checklistId, campo, campoEm, labelPapel) {
 if (!confirm('Confirmar que ' + currentUser.name + ' (' + labelPapel + ') está ciente deste checklist? Esta ação fica registrada com data e hora.')) return;
 const checklists = JSON.parse(localStorage.getItem(SK.checklists) || '{}');
-const item = checklists[ano] && checklists[ano][semestre] && checklists[ano][semestre][idx];
+const item = acharChecklistPorId(checklists, checklistId);
 if (!item) { showToast('Checklist não encontrado.'); return; }
 item[campo] = true;
 item[campoEm] = new Date().toISOString();
