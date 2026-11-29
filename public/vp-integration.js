@@ -524,7 +524,7 @@
     }
   }
 
-  VP.save = async function (storageKey, value) {
+  async function salvarAgora(storageKey, value) {
     if (!VP.enabled || !VP.ready) return;
     var col = KEY_TO_COL[storageKey];
     if (!col) return; // sessao/tema/desconhecida → só local
@@ -563,6 +563,35 @@
       VP._saveErr = false; VP.updateSync();
       return true;
     } catch (e) { console.warn('[VP] save app_state falhou:', col, e && e.message); VP._saveErr = true; VP.updateSync(); return false; }
+  }
+
+  // Fila por coleção (SYNC-Q8, ISSUE-004): duas gravações da MESMA coleção nunca correm ao
+  // mesmo tempo (cada uma relê o servidor e mescla; em paralelo, uma sobrescrevia a outra).
+  // Coleções diferentes continuam em paralelo. Cada gravação leva a coleção INTEIRA, então,
+  // se várias chegarem enquanto uma está em andamento, só a mais recente precisa ser gravada;
+  // quem pediu as anteriores recebe o resultado dessa última.
+  var _fila = {}; // coleção -> { rodando: bool, proximo: { storageKey, value, esperando: [] } | null }
+  async function drenarFila(f) {
+    if (f.rodando) return;
+    f.rodando = true;
+    try {
+      while (f.proximo) {
+        var job = f.proximo; f.proximo = null;
+        var r = false;
+        try { r = await salvarAgora(job.storageKey, job.value); } catch (e) { r = false; }
+        job.esperando.forEach(function (resolver) { resolver(r); });
+      }
+    } finally { f.rodando = false; }
+  }
+  VP.save = function (storageKey, value) {
+    var col = KEY_TO_COL[storageKey];
+    if (!col) return salvarAgora(storageKey, value); // só local: não precisa de fila
+    var f = _fila[col] || (_fila[col] = { rodando: false, proximo: null });
+    return new Promise(function (resolver) {
+      if (f.proximo) { f.proximo.storageKey = storageKey; f.proximo.value = value; f.proximo.esperando.push(resolver); }
+      else f.proximo = { storageKey: storageKey, value: value, esperando: [resolver] };
+      drenarFila(f);
+    });
   };
 
   // Envolve getData/saveData do app (definidos no script inline) para
