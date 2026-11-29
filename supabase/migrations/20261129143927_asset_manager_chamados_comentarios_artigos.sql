@@ -1,3 +1,5 @@
+-- ATENCAO: o schema ja tinha tickets/ticket_messages/ticket_attachments/knowledge_articles (legado, vazios, nao usados);
+-- por isso as tabelas novas levam o prefixo support_ e o legado nao e tocado.
 -- Lote 6 (ISSUE-003 / SYNC-Q2 / R2-Q8): chamados, comentarios e artigos em tabelas POR REGISTRO,
 -- com a visibilidade garantida no banco (nao so na tela).
 --   tickets          : staff ve todos; o solicitante ve os dele; o gestor direto (profiles.manager_id) ve os da equipe.
@@ -9,7 +11,7 @@
 -- (o cliente novo nao usa mais o app_state para estas colecoes).
 --
 -- REVERSAO (exige CONFIRMO_DESTRUTIVO; so se ainda nao houver dado real nas tabelas, ou depois de exporta-lo):
---   drop table asset_manager.ticket_comments, asset_manager.tickets, asset_manager.tickets_trash, asset_manager.articles;
+--   drop table asset_manager.support_ticket_comments, asset_manager.support_tickets, asset_manager.support_tickets_trash, asset_manager.support_articles;
 --   drop function asset_manager.next_ticket_id(); drop function asset_manager.sees_requester(uuid);
 --   drop sequence asset_manager.ticket_seq;
 --   -- recriar am_state_read/insert/update como em 20261129135922 (lista com 'tickets','ticketsTrash','comments').
@@ -30,7 +32,7 @@ language sql stable security definer set search_path = '' as $f$
   );
 $f$;
 
-create table if not exists asset_manager.tickets (
+create table if not exists asset_manager.support_tickets (
   id text primary key check (id ~ '^TK-[0-9]{3,}$'),
   requester_id uuid,
   status text,
@@ -38,9 +40,9 @@ create table if not exists asset_manager.tickets (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index if not exists tickets_requester_idx on asset_manager.tickets (requester_id);
+create index if not exists support_tickets_requester_idx on asset_manager.support_tickets (requester_id);
 
-create table if not exists asset_manager.tickets_trash (
+create table if not exists asset_manager.support_tickets_trash (
   id text primary key,
   requester_id uuid,
   details jsonb not null,
@@ -48,7 +50,7 @@ create table if not exists asset_manager.tickets_trash (
   updated_at timestamptz not null default now()
 );
 
-create table if not exists asset_manager.ticket_comments (
+create table if not exists asset_manager.support_ticket_comments (
   id text primary key,
   ticket_id text not null,          -- sem FK de proposito: o chamado vai e volta da lixeira e o comentario acompanha
   author_uid uuid,
@@ -57,9 +59,9 @@ create table if not exists asset_manager.ticket_comments (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index if not exists ticket_comments_ticket_idx on asset_manager.ticket_comments (ticket_id);
+create index if not exists support_ticket_comments_ticket_idx on asset_manager.support_ticket_comments (ticket_id);
 
-create table if not exists asset_manager.articles (
+create table if not exists asset_manager.support_articles (
   id text primary key,
   details jsonb not null,
   created_at timestamptz not null default now(),
@@ -67,7 +69,7 @@ create table if not exists asset_manager.articles (
 );
 
 do $f$ declare t text; begin
-  foreach t in array array['tickets','tickets_trash','ticket_comments','articles'] loop
+  foreach t in array array['support_tickets','support_tickets_trash','support_ticket_comments','support_articles'] loop
     execute format('drop trigger if exists %I on asset_manager.%I', t || '_updated_at', t);
     execute format('create trigger %I before update on asset_manager.%I for each row execute function asset_manager.set_updated_at()', t || '_updated_at', t);
     execute format('alter table asset_manager.%I enable row level security', t);
@@ -77,41 +79,41 @@ do $f$ declare t text; begin
   end loop;
 end $f$;
 
-drop policy if exists tickets_read on asset_manager.tickets;
-create policy tickets_read on asset_manager.tickets for select to authenticated
+drop policy if exists tickets_read on asset_manager.support_tickets;
+create policy tickets_read on asset_manager.support_tickets for select to authenticated
   using (asset_manager.is_staff() or asset_manager.sees_requester(requester_id));
-drop policy if exists tickets_insert on asset_manager.tickets;
-create policy tickets_insert on asset_manager.tickets for insert to authenticated
+drop policy if exists tickets_insert on asset_manager.support_tickets;
+create policy tickets_insert on asset_manager.support_tickets for insert to authenticated
   with check (asset_manager.is_staff() or requester_id = (select auth.uid()));
-drop policy if exists tickets_update on asset_manager.tickets;
-create policy tickets_update on asset_manager.tickets for update to authenticated
+drop policy if exists tickets_update on asset_manager.support_tickets;
+create policy tickets_update on asset_manager.support_tickets for update to authenticated
   using (asset_manager.is_staff()) with check (asset_manager.is_staff());
-drop policy if exists tickets_delete on asset_manager.tickets;
-create policy tickets_delete on asset_manager.tickets for delete to authenticated using (asset_manager.is_staff());
+drop policy if exists tickets_delete on asset_manager.support_tickets;
+create policy tickets_delete on asset_manager.support_tickets for delete to authenticated using (asset_manager.is_staff());
 
-drop policy if exists tickets_trash_staff on asset_manager.tickets_trash;
-create policy tickets_trash_staff on asset_manager.tickets_trash for all to authenticated
+drop policy if exists tickets_trash_staff on asset_manager.support_tickets_trash;
+create policy tickets_trash_staff on asset_manager.support_tickets_trash for all to authenticated
   using (asset_manager.is_staff()) with check (asset_manager.is_staff());
 
-drop policy if exists ticket_comments_read on asset_manager.ticket_comments;
-create policy ticket_comments_read on asset_manager.ticket_comments for select to authenticated
+drop policy if exists ticket_comments_read on asset_manager.support_ticket_comments;
+create policy ticket_comments_read on asset_manager.support_ticket_comments for select to authenticated
   using (asset_manager.is_staff()
-         or (not is_internal and exists (select 1 from asset_manager.tickets t where t.id = ticket_comments.ticket_id)));
-drop policy if exists ticket_comments_insert on asset_manager.ticket_comments;
-create policy ticket_comments_insert on asset_manager.ticket_comments for insert to authenticated
+         or (not is_internal and exists (select 1 from asset_manager.support_tickets t where t.id = support_ticket_comments.ticket_id)));
+drop policy if exists ticket_comments_insert on asset_manager.support_ticket_comments;
+create policy ticket_comments_insert on asset_manager.support_ticket_comments for insert to authenticated
   with check (asset_manager.is_staff()
               or (not is_internal and author_uid = (select auth.uid())
-                  and exists (select 1 from asset_manager.tickets t where t.id = ticket_comments.ticket_id)));
-drop policy if exists ticket_comments_update on asset_manager.ticket_comments;
-create policy ticket_comments_update on asset_manager.ticket_comments for update to authenticated
+                  and exists (select 1 from asset_manager.support_tickets t where t.id = support_ticket_comments.ticket_id)));
+drop policy if exists ticket_comments_update on asset_manager.support_ticket_comments;
+create policy ticket_comments_update on asset_manager.support_ticket_comments for update to authenticated
   using (asset_manager.is_staff()) with check (asset_manager.is_staff());
-drop policy if exists ticket_comments_delete on asset_manager.ticket_comments;
-create policy ticket_comments_delete on asset_manager.ticket_comments for delete to authenticated using (asset_manager.is_staff());
+drop policy if exists ticket_comments_delete on asset_manager.support_ticket_comments;
+create policy ticket_comments_delete on asset_manager.support_ticket_comments for delete to authenticated using (asset_manager.is_staff());
 
-drop policy if exists articles_read on asset_manager.articles;
-create policy articles_read on asset_manager.articles for select to authenticated using (true);
-drop policy if exists articles_write on asset_manager.articles;
-create policy articles_write on asset_manager.articles for all to authenticated
+drop policy if exists articles_read on asset_manager.support_articles;
+create policy articles_read on asset_manager.support_articles for select to authenticated using (true);
+drop policy if exists articles_write on asset_manager.support_articles;
+create policy articles_write on asset_manager.support_articles for all to authenticated
   using (asset_manager.is_staff()) with check (asset_manager.is_staff());
 
 revoke execute on function asset_manager.next_ticket_id() from public, anon;

@@ -528,10 +528,10 @@
     assets:      { table: 'assets',      key: 'uid',    keyOf: function (r) { return r && r.uid; },        toDb: assetToDb,      prep: loadTypeMap },
     employees:   { table: 'employees',   key: 'app_id', keyOf: function (r) { return r && String(r.id); }, toDb: employeeToDb,   prep: loadRefMaps },
     allocations: { table: 'allocations', key: 'app_id', keyOf: function (r) { return r && String(r.id); }, toDb: allocationToDb, prep: loadFkMaps },
-    tickets:     { table: 'tickets',         key: 'id', keyOf: idDe, toDb: ticketToDb,      autoritativa: true, semPlanoB: true, novosComInsert: true },
-    ticketsTrash:{ table: 'tickets_trash',   key: 'id', keyOf: idDe, toDb: ticketTrashToDb, autoritativa: true, semPlanoB: true },
-    comments:    { table: 'ticket_comments', key: 'id', keyOf: idDe, toDb: commentToDb,     autoritativa: true, semPlanoB: true, novosComInsert: true },
-    articles:    { table: 'articles',        key: 'id', keyOf: idDe, toDb: articleToDb,     autoritativa: true, semPlanoB: true }
+    tickets:     { table: 'support_tickets',         key: 'id', keyOf: idDe, toDb: ticketToDb,      autoritativa: true, semPlanoB: true, novosComInsert: true },
+    ticketsTrash:{ table: 'support_tickets_trash',   key: 'id', keyOf: idDe, toDb: ticketTrashToDb, autoritativa: true, semPlanoB: true },
+    comments:    { table: 'support_ticket_comments', key: 'id', keyOf: idDe, toDb: commentToDb,     autoritativa: true, semPlanoB: true, novosComInsert: true },
+    articles:    { table: 'support_articles',        key: 'id', keyOf: idDe, toDb: articleToDb,     autoritativa: true, semPlanoB: true }
   };
   var PROMOTED_KEYS = Object.keys(PROMOTED);
 
