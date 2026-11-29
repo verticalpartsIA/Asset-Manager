@@ -1,4 +1,4 @@
--- Teste da Spec 006 (migrations 20261201100000..100500: termos, historico e notificacoes por registro com RLS por perfil,
+-- Teste da Spec 006 (migrations 20261129200507..100500: termos, historico e notificacoes por registro com RLS por perfil,
 -- retencao e purga). NAO deixa nada: tudo roda numa transacao que termina em ROLLBACK, depois de imprimir uma linha por
 -- verificacao. Rode num branch/projeto com M1-M6 aplicadas (psql -f). Cria perfis de mentira (ids fixos) dentro da transacao.
 -- Esperado: nenhuma linha com ok = false.

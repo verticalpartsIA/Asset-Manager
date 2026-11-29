@@ -22,7 +22,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 ## Fase 1 — Dados (escrever, não aplicar)
 
 - [x] **T001** Migration M1: `is_admin()`, `cpf_valido(text)`, `telefone_br_valido(text)`.
-  - Arquivo: `supabase/migrations/20261201100000_asset_manager_is_admin_e_validacoes.sql`
+  - Arquivo: `supabase/migrations/20261129200507_asset_manager_is_admin_e_validacoes.sql`
   - Pronto quando: as 3 funções existem com `search_path=''`, `execute` só para `authenticated`, e o cabeçalho traz propósito, ordem e reversão. (~45 min)
 
 - [x] **T002** Migration M2: tabela `termos`, gatilho `termos_protege` (delete físico proibido exceto pela purga; assinado imutável, olhando o status e `termo_assinaturas`, com a única exceção de preencher `colaborador_id` nulo; exclusão lógica com motivo; valida CPF/telefone só se mudou), RLS (admin tudo; técnico lê não excluídos; colaborador lê os próprios não excluídos), visão `termos_dados_invalidos`, cópia idempotente do `app_state` sem apagar a origem, com vínculo automático do colaborador por e-mail quando o identificador não é UUID.
@@ -169,7 +169,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 5 — Aplicação e validação
 
-- [ ] **T032** Aplicar M1→M6 em produção, **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
+- [ ] **T032** Aplicar M1→M6 em produção (**M1 aplicada em 2026-11-29, versão 20261129200507; faltam M2 a M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 

@@ -23,7 +23,7 @@ Base: `spec.md` (com Decisões de Clarificação), `research.md`, `data-model.md
 
 ## Migrations (todas novas, em ordem)
 
-Timestamps a partir de `20261201100000`, seguindo o padrão
+Timestamps a partir de `20261129200507`, seguindo o padrão
 `<timestamp>_asset_manager_<descricao>.sql`. Cada arquivo traz no cabeçalho o
 propósito, a ordem de aplicação e a **reversão**.
 
