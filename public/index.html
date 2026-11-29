@@ -1691,7 +1691,7 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <!-- CONFIGURAÇÕES (ADMIN) -->
 <div id="page-configuracoes" class="page">
 <h1 class="page-heading">Configurações do Sistema</h1>
-<p class="page-subtitle">Gerenciar departamentos, cargos, tipos de ativo e usuários</p>
+<p class="page-subtitle">Gerenciar tipos de ativo e consultar colaboradores</p>
 <div class="config-section">
 <div class="config-section-title">Tipos de Ativo</div>
 <p style="color: var(--text-secondary); font-size: 12px; margin-bottom: 12px;">Adicione novos tipos de dispositivo personalizados. O código (sigla) será usado no UID do ativo (ex: VP-HS-2026-001).</p>
@@ -1700,22 +1700,6 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <input type="text" id="novo-tipo-nome" placeholder="Nome (ex: Headset)">
 <input type="text" id="novo-tipo-codigo" placeholder="Código/Sigla (ex: HS)" maxlength="3" style="flex: 0 0 100px; text-transform: uppercase;">
 <button class="btn btn-primary btn-sm" onclick="adicionarTipoAtivo()">Adicionar</button>
-</div>
-</div>
-<div class="config-section">
-<div class="config-section-title">Departamentos</div>
-<div class="config-list" id="depto-list"></div>
-<div class="add-item-form">
-<input type="text" id="novo-depto" placeholder="Novo departamento">
-<button class="btn btn-primary btn-sm" onclick="adicionarDepartamento()">Adicionar</button>
-</div>
-</div>
-<div class="config-section">
-<div class="config-section-title">Cargos</div>
-<div class="config-list" id="cargo-list"></div>
-<div class="add-item-form">
-<input type="text" id="novo-cargo" placeholder="Novo cargo">
-<button class="btn btn-primary btn-sm" onclick="adicionarCargo()">Adicionar</button>
 </div>
 </div>
 <div class="config-section">
@@ -2686,62 +2670,10 @@ container.innerHTML = employees.map(function(e) {
 return '<div class="config-item"><span class="config-item-text">' + escHtml(e.name) + ' — ' + escHtml(e.depto) + ' / ' + escHtml(e.cargo) + ' <span style="color: var(--text-muted); font-size: 11px;">(vpsistema.com)</span></span><div class="config-item-actions"><span style="color: var(--text-muted); font-size: 11px;">Gerenciado no portal</span></div></div>';
 }).join('') || '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Nenhum colaborador ativo encontrado</div>';
 }
+// Departamentos e cargos deixaram de ser geridos aqui (issue #59, parte A): os dados
+// continuam guardados e alimentam apenas os seletores do cadastro de colaborador.
 function renderConfigList() {
-const deptos = getData(SK.departamentos);
-const cargos = getData(SK.cargos);
-document.getElementById('depto-list').innerHTML = deptos.map(function(d, i) {
-return '<div class="config-item"><span class="config-item-text">' + escHtml(d) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerDepartamento(' + i + ')">🗑️</button></div></div>';
-}).join('');
-document.getElementById('cargo-list').innerHTML = cargos.map(function(c, i) {
-return '<div class="config-item"><span class="config-item-text">' + escHtml(c) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerCargo(' + i + ')">🗑️</button></div></div>';
-}).join('');
 atualizarDropdownsColaborador();
-}
-function adicionarDepartamento() {
-const input = document.getElementById('novo-depto');
-const novoDepto = input.value.trim().toUpperCase();
-if (!novoDepto) return;
-const deptos = getData(SK.departamentos);
-if (deptos.includes(novoDepto)) { showToast('Departamento já existe!'); return; }
-deptos.push(novoDepto);
-saveData(SK.departamentos, deptos);
-input.value = '';
-renderConfigList();
-addLog('Departamento Adicionado', 'Departamento "' + novoDepto + '" foi adicionado ao sistema', 'cadastro');
-showToast('Departamento adicionado!');
-}
-function removerDepartamento(index) {
-if (!confirm('Remover este departamento?')) return;
-const deptos = getData(SK.departamentos);
-const deptoRemovido = deptos[index];
-deptos.splice(index, 1);
-saveData(SK.departamentos, deptos);
-renderConfigList();
-addLog('Departamento Removido', 'Departamento "' + deptoRemovido + '" foi removido do sistema', 'exclusao');
-showToast('Departamento removido!');
-}
-function adicionarCargo() {
-const input = document.getElementById('novo-cargo');
-const novoCargo = input.value.trim();
-if (!novoCargo) return;
-const cargos = getData(SK.cargos);
-if (cargos.includes(novoCargo)) { showToast('Cargo já existe!'); return; }
-cargos.push(novoCargo);
-saveData(SK.cargos, cargos);
-input.value = '';
-renderConfigList();
-addLog('Cargo Adicionado', 'Cargo "' + novoCargo + '" foi adicionado ao sistema', 'cadastro');
-showToast('Cargo adicionado!');
-}
-function removerCargo(index) {
-if (!confirm('Remover este cargo?')) return;
-const cargos = getData(SK.cargos);
-const cargoRemovido = cargos[index];
-cargos.splice(index, 1);
-saveData(SK.cargos, cargos);
-renderConfigList();
-addLog('Cargo Removido', 'Cargo "' + cargoRemovido + '" foi removido do sistema', 'exclusao');
-showToast('Cargo removido!');
 }
 function renderLog() { filtrarLog(); }
 function obterLogsFiltrados() {
