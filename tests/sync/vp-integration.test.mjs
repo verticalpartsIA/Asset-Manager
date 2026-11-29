@@ -278,3 +278,107 @@ test('fila: uma gravação que falha não trava as seguintes', async () => {
   assert.equal(r1, false);
   assert.equal(r2, true);
 });
+
+// ---- Checklists: lista com id + merge por campo (SYNC-Q10 / ISSUE-022) ----
+const chk = (extra) => Object.assign({ id: 'CHK-1', colaborador: 'Ana', setor: 'TI', data: '2026-06-10', semestre: '1', cienteColab: false, cienteQualidade: false, cienteTI: false, cienteColabEm: null, cienteQualidadeEm: null, cienteTIEm: null }, extra || {});
+const comoObjeto = (lista) => ({ '2026': { '1': lista, '2': [] } });
+
+function servidorChecklists(dadoInicial) {
+  let dado = dadoInicial;
+  const escritas = [];
+  return {
+    escritas,
+    respostas: function (t, op, args) {
+      if (t === 'app_state' && op === 'select') return { data: dado == null ? null : { data: dado }, error: null };
+      if (t === 'app_state' && op === 'upsert') { dado = args.data; escritas.push(args.data); return { data: null, error: null }; }
+      return { data: null, error: null };
+    },
+    atual: function () { return dado; }
+  };
+}
+
+test('checklists: a ciência de outra pessoa não é apagada (cenário da ISSUE-022), formato antigo do servidor', async () => {
+  // base de todos: C1 sem ciências. Servidor: Fernanda já deu ciência. Giovanna (cópia antiga) dá a dela.
+  const srv = servidorChecklists(comoObjeto([chk({ cienteQualidade: true, cienteQualidadeEm: '2026-11-29T10:00:00Z' })]));
+  const amb = await iniciar(srv.respostas);
+  amb.VP._baseline.checklists = [Object.assign(chk(), { ano: '2026' })];
+  const r = await amb.VP.save('am_checklists', comoObjeto([chk({ cienteTI: true, cienteTIEm: '2026-11-29T11:00:00Z' })]));
+  assert.equal(r, true);
+  const gravado = srv.atual();
+  assert.ok(!Array.isArray(gravado), 'o servidor continua no formato antigo (nenhum dado é convertido à força)');
+  const item = gravado['2026']['1'][0];
+  assert.equal(item.cienteQualidade, true, 'ciência da Fernanda preservada');
+  assert.equal(item.cienteTI, true, 'ciência da Giovanna gravada');
+  assert.equal(item.ano, undefined, 'o campo auxiliar ano não vaza para o formato antigo');
+});
+
+test('checklists: checklist novo criado por outra pessoa não some quando alguém grava com cópia antiga', async () => {
+  const srv = servidorChecklists(comoObjeto([chk(), chk({ id: 'CHK-2', colaborador: 'Bruno' })]));
+  const amb = await iniciar(srv.respostas);
+  amb.VP._baseline.checklists = [Object.assign(chk(), { ano: '2026' })];
+  await amb.VP.save('am_checklists', comoObjeto([chk({ cienteColab: true })]));
+  const ids = Array.from(srv.atual()['2026']['1'].map((c) => c.id).sort());
+  assert.deepEqual(ids, ['CHK-1', 'CHK-2']);
+});
+
+test('checklists: exclusão feita aqui é aplicada, e o que outros criaram permanece', async () => {
+  const srv = servidorChecklists(comoObjeto([chk(), chk({ id: 'CHK-2' }), chk({ id: 'CHK-3' })]));
+  const amb = await iniciar(srv.respostas);
+  amb.VP._baseline.checklists = [chk(), chk({ id: 'CHK-2' })].map((c) => Object.assign(c, { ano: '2026' }));
+  await amb.VP.save('am_checklists', comoObjeto([chk()])); // este cliente apagou o CHK-2
+  const ids = Array.from(srv.atual()['2026']['1'].map((c) => c.id).sort());
+  assert.deepEqual(ids, ['CHK-1', 'CHK-3']);
+});
+
+test('checklists: servidor já em lista continua em lista (com ano em cada item)', async () => {
+  const srv = servidorChecklists([Object.assign(chk(), { ano: '2026' })]);
+  const amb = await iniciar(srv.respostas);
+  amb.VP._baseline.checklists = [Object.assign(chk(), { ano: '2026' })];
+  await amb.VP.save('am_checklists', comoObjeto([chk({ cienteColab: true })]));
+  assert.ok(Array.isArray(srv.atual()));
+  assert.equal(srv.atual()[0].cienteColab, true);
+  assert.equal(srv.atual()[0].ano, '2026');
+});
+
+test('checklists: servidor sem a coleção recebe uma lista', async () => {
+  const srv = servidorChecklists(null);
+  const amb = await iniciar(srv.respostas);
+  await amb.VP.save('am_checklists', comoObjeto([chk()]));
+  assert.ok(Array.isArray(srv.atual()));
+  assert.equal(srv.atual().length, 1);
+});
+
+test('checklists: erro ao ler o servidor aborta e não sobrescreve', async () => {
+  const amb = await iniciar(function (t, op) {
+    if (t === 'app_state' && op === 'select') return { data: null, error: { message: 'timeout', code: '57014' } };
+    return { data: null, error: null };
+  });
+  const r = await amb.VP.save('am_checklists', comoObjeto([chk()]));
+  assert.equal(r, false);
+  assert.equal(amb.chamadas.some((c) => c.op === 'upsert'), false);
+});
+
+test('checklists: formato inesperado no servidor não é sobrescrito', async () => {
+  const srv = servidorChecklists('lixo');
+  const amb = await iniciar(srv.respostas);
+  const r = await amb.VP.save('am_checklists', comoObjeto([chk()]));
+  assert.equal(r, false);
+  assert.equal(srv.escritas.length, 0);
+});
+
+test('checklists: loadAll converte lista do servidor para o objeto que a tela usa; objeto antigo passa direto', async () => {
+  const lista = [Object.assign(chk(), { ano: '2026' }), Object.assign(chk({ id: 'CHK-9', semestre: '2', data: '2026-11-02' }), { ano: '2026' })];
+  let amb = await iniciar(function (t, op) { return (t === 'app_state' && op === 'select') ? { data: [{ collection: 'checklists', data: lista }], error: null } : { data: null, error: null }; });
+  await amb.VP.loadAll();
+  let local = JSON.parse(amb.armazenamento['am_checklists']);
+  assert.equal(local['2026']['1'][0].id, 'CHK-1');
+  assert.equal(local['2026']['2'][0].id, 'CHK-9');
+  assert.equal(local['2026']['1'][0].ano, undefined);
+  assert.equal(amb.VP._baseline.checklists.length, 2);
+
+  const antigo = comoObjeto([chk()]);
+  amb = await iniciar(function (t, op) { return (t === 'app_state' && op === 'select') ? { data: [{ collection: 'checklists', data: antigo }], error: null } : { data: null, error: null }; });
+  await amb.VP.loadAll();
+  assert.deepEqual(JSON.parse(amb.armazenamento['am_checklists']), antigo);
+  assert.equal(amb.VP._baseline.checklists[0].ano, '2026');
+});

@@ -295,6 +295,13 @@
     Object.keys(SYNCED).forEach(function (col) {
       if (col === 'employees' || PROMOTED[col]) return;
       if (map[col] !== undefined && map[col] !== null) {
+        if (col === 'checklists') { // o app usa objeto { ano: { semestre: [] } }; o servidor pode ter lista ou o objeto antigo
+          var cl = clAchatar(map[col]);
+          if (cl === null) { VP._loadErr = true; console.warn('[VP] checklists no servidor em formato inesperado; mantendo a cópia local'); return; }
+          try { localStorage.setItem(SYNCED[col], JSON.stringify(Array.isArray(map[col]) ? clAgrupar(cl) : map[col])); } catch (e) {}
+          VP._baseline[col] = cl;
+          return;
+        }
         try { localStorage.setItem(SYNCED[col], JSON.stringify(map[col])); } catch (e) {}
         VP._baseline[col] = map[col]; // baseline p/ o merge por registro (issue #2)
       }
@@ -524,6 +531,89 @@
     }
   }
 
+  // ---- Checklists: lista com id + merge por campo (SYNC-Q10 / ISSUE-022) ----
+  // No app, os checklists continuam como objeto { ano: { semestre: [ ... ] } } (é o que a tela usa).
+  // Para sincronizar, viram uma LISTA com id; assim duas pessoas dando ciência em navegadores
+  // diferentes não apagam a ciência uma da outra. O formato guardado no servidor é respeitado:
+  // se ainda for o objeto antigo, a gravação continua nele (nenhum dado é convertido à força).
+  function clAchatar(valor) {
+    if (Array.isArray(valor)) return valor;
+    if (valor == null) return [];
+    if (typeof valor !== 'object') return null;
+    var out = [];
+    var ok = Object.keys(valor).every(function (ano) {
+      var porSem = valor[ano];
+      if (!porSem || typeof porSem !== 'object' || Array.isArray(porSem)) return false;
+      return Object.keys(porSem).every(function (sem) {
+        if (!Array.isArray(porSem[sem])) return false;
+        porSem[sem].forEach(function (item) {
+          var c = {}; Object.keys(item || {}).forEach(function (k) { c[k] = item[k]; });
+          c.ano = String(ano); c.semestre = c.semestre != null ? c.semestre : String(sem);
+          out.push(c);
+        });
+        return true;
+      });
+    });
+    return ok ? out : null;
+  }
+  function clAgrupar(lista) {
+    var o = {};
+    lista.forEach(function (item) {
+      var c = {}; Object.keys(item).forEach(function (k) { if (k !== 'ano') c[k] = item[k]; });
+      var ano = String(item.ano != null ? item.ano : (item.data ? String(item.data).slice(0, 4) : ''));
+      var sem = String(item.semestre != null ? item.semestre : '1');
+      if (!o[ano]) o[ano] = { '1': [], '2': [] };
+      if (!o[ano][sem]) o[ano][sem] = [];
+      o[ano][sem].push(c);
+    });
+    return o;
+  }
+  function clMesclarCampos(base, local, servidor) {
+    var out = {}; Object.keys(servidor).forEach(function (k) { out[k] = servidor[k]; });
+    Object.keys(local).forEach(function (k) { if (!base || JSON.stringify(local[k]) !== JSON.stringify(base[k])) out[k] = local[k]; });
+    if (base) Object.keys(base).forEach(function (k) { if (!(k in local)) delete out[k]; });
+    return out;
+  }
+  // 3 vias por checklist (id) e, dentro do mesmo checklist, por CAMPO (ciência de um não apaga a de outro).
+  function clMesclar(base, local, servidor) {
+    function mapa(arr) { var m = {}; for (var i = 0; i < arr.length; i++) { var id = arr[i] && arr[i].id; if (id == null || id === '') return null; m[id] = arr[i]; } return m; }
+    var L = mapa(local), B = mapa(base), S = mapa(servidor);
+    if (!L || !B || !S) return null; // registro sem id: não dá para mesclar com segurança
+    var out = {}; Object.keys(S).forEach(function (k) { out[k] = S[k]; });
+    Object.keys(L).forEach(function (k) {
+      if (!(k in B)) out[k] = (k in S) ? clMesclarCampos(null, L[k], S[k]) : L[k];
+      else if (JSON.stringify(L[k]) !== JSON.stringify(B[k])) out[k] = (k in S) ? clMesclarCampos(B[k], L[k], S[k]) : L[k];
+    });
+    Object.keys(B).forEach(function (k) { if (!(k in L)) delete out[k]; });
+    return Object.keys(out).map(function (k) { return out[k]; });
+  }
+  VP._clMesclar = clMesclar; VP._clAchatar = clAchatar; VP._clAgrupar = clAgrupar; // exposto p/ teste
+
+  async function salvarChecklists(value) {
+    var local = clAchatar(value);
+    if (local === null) { console.warn('[VP] checklists locais em formato inesperado; nada foi gravado'); VP._saveErr = true; VP.updateSync(); return false; }
+    var cur = null;
+    try {
+      var r = await db().from('app_state').select('data').eq('collection', 'checklists').maybeSingle();
+      if (r && r.error) throw r.error;
+      cur = r && r.data ? r.data.data : null;
+    } catch (e) { console.warn('[VP] leitura de checklists antes de gravar falhou:', e && e.message); VP._saveErr = true; VP.updateSync(); return false; }
+    var servidor = clAchatar(cur);
+    if (servidor === null) { console.warn('[VP] checklists no servidor em formato inesperado; nada foi gravado'); VP._saveErr = true; VP.updateSync(); return false; }
+    var formatoLista = cur == null || Array.isArray(cur);
+    var base = Array.isArray(VP._baseline.checklists) ? VP._baseline.checklists : [];
+    var mesclado = clMesclar(base, local, servidor);
+    if (mesclado === null) mesclado = local; // sem id em algum registro: comportamento antigo
+    var dados = formatoLista ? mesclado : clAgrupar(mesclado);
+    try {
+      var w = await db().from('app_state').upsert({ collection: 'checklists', data: dados, updated_at: new Date().toISOString(), updated_by: (VP.user && VP.user.id) || null }, { onConflict: 'collection' });
+      if (w && w.error) throw w.error;
+      VP._baseline.checklists = local;
+      VP._saveErr = false; VP.updateSync();
+      return true;
+    } catch (e) { console.warn('[VP] save checklists falhou:', e && e.message); VP._saveErr = true; VP.updateSync(); return false; }
+  }
+
   async function salvarAgora(storageKey, value) {
     if (!VP.enabled || !VP.ready) return;
     var col = KEY_TO_COL[storageKey];
@@ -532,6 +622,7 @@
 
     // Promovidas (issue #4): gravação por registro nas tabelas tipadas.
     if (PROMOTED[col]) { return await savePromoted(col, value); }
+    if (col === 'checklists') { return await salvarChecklists(value); }
 
     // Não-promovidas — merge por registro (issue #2): relê a cópia do servidor
     // e aplica só as mudanças deste cliente. Fail-safe: cai na gravação direta.
