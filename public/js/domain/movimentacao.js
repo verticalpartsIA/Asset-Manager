@@ -344,6 +344,78 @@ if (typeof window !== 'undefined') {
     alocar: alocar, devolver: devolver, realocar: realocar,
     inativacoesPendentesDeRegistro: inativacoesPendentesDeRegistro, registrarInativacao: registrarInativacao,
     revalidarAlocacoesTermo: revalidarAlocacoesTermo,
-    validarExclusaoDefinitiva: validarExclusaoDefinitiva, registrosDeExclusao: registrosDeExclusao
+    validarExclusaoDefinitiva: validarExclusaoDefinitiva, registrosDeExclusao: registrosDeExclusao,
+    alocacaoAtivaDoAtivo: alocacaoAtivaDoAtivo, validarMudancaStatus: validarMudancaStatus, descartar: descartar
   };
+}
+
+/**
+ * Alocação ativa de um ativo (por uid), ou undefined.
+ */
+export function alocacaoAtivaDoAtivo(allocations, asset) {
+  if (!asset) return undefined;
+  return (allocations || []).find(function (al) { return al.status === 'active' && al.asset_uid === asset.uid; });
+}
+
+/**
+ * Troca MANUAL de status (ISSUE-009, itens 1 e 2). O status do ativo tem de andar junto com as
+ * alocações: sem isto, um ativo alocado marcado "Disponível" podia ser alocado a outra pessoa
+ * (duas alocações ativas), e um ativo marcado "Alocado" ficava sem dono.
+ * Quem muda isso é a movimentação (alocar/devolver), não a troca manual.
+ */
+export function validarMudancaStatus(asset, allocations, novoStatus, employees) {
+  if (!asset) return { ok: false, erro: 'Ativo não encontrado.' };
+  if (novoStatus === 'discarded') {
+    return { ok: false, erro: 'Para descartar o ativo use a opção Descartar.' };
+  }
+  const ativa = alocacaoAtivaDoAtivo(allocations, asset);
+  if (ativa && novoStatus !== 'assigned') {
+    const emp = (employees || []).find(function (e) { return String(e.id) === String(ativa.employee_id); });
+    return { ok: false, erro: 'Este ativo está alocado' + (emp ? ' a ' + emp.name : '') + '. Faça a devolução na tela Alocações antes de mudar o status.' };
+  }
+  if (!ativa && novoStatus === 'assigned') {
+    return { ok: false, erro: 'Para marcar como Alocado, aloque o ativo a um colaborador na tela Alocações.' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Descarte coerente com as alocações (ISSUE-009, item 2): encerra a alocação ativa (devolução
+ * registrada no Histórico, o equipamento sai de "Meus dispositivos") e registra o descarte no
+ * Histórico, o que antes não acontecia. Devolve { assets, allocations, history }.
+ */
+export function descartar(estado, p) {
+  if (!p.motivo) throw new Error('Informe o motivo do descarte.');
+  let atual = { assets: clonar(estado.assets), allocations: clonar(estado.allocations), employees: estado.employees, history: clonar(estado.history) };
+  const alvo = atual.assets.find(function (a) { return a.id === p.assetId; });
+  if (!alvo) throw new Error('Ativo não encontrado.');
+  const statusAnterior = alvo.status;
+  const ativa = alocacaoAtivaDoAtivo(atual.allocations, alvo);
+  if (ativa) {
+    const r = devolver(atual, { alocacaoId: ativa.id, estado: 'integro', observacao: 'Ativo descartado: ' + p.motivo, responsavel: p.responsavel, agora: p.agora });
+    atual = { assets: r.assets, allocations: r.allocations, employees: estado.employees, history: r.history };
+  }
+  const asset = atual.assets.find(function (a) { return a.id === p.assetId; });
+  asset.status = 'discarded';
+  asset.observacao = p.motivo;
+  atual.history.push({
+    id: 'H' + (Date.now() + '-' + Math.random().toString(36).slice(2, 7)),
+    asset_uid: asset.uid,
+    asset_desc: descricaoAtivo(asset),
+    usuario_anterior: '—',
+    usuario_novo: '',
+    condicao: 'integro',
+    tipo: 'status',
+    status_anterior: statusAnterior,
+    status_novo: 'discarded',
+    motivo: p.motivo,
+    parecer: 'Ativo descartado. Motivo: ' + p.motivo,
+    fotos: [],
+    foto: null,
+    autor: p.responsavel ? p.responsavel.name : 'Sistema',
+    autor_role: p.responsavel ? p.responsavel.role : 'sistema',
+    origem: 'sistema',
+    created_at: p.agora || new Date().toISOString()
+  });
+  return { assets: atual.assets, allocations: atual.allocations, history: atual.history };
 }

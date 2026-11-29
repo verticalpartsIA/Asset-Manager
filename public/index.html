@@ -29,7 +29,7 @@
 <!-- Alertas de Estoque Baixo por E-mail (specs/002-alertas-estoque-baixo-email), testada em tests/domain/stockAlert.test.mjs -->
 <script type="module" src="./js/domain/stockAlert.js?v=20261129a"></script>
 <!-- Movimentação de ativos (issue #47) e Termos de responsabilidade (issue #46), testados em tests/domain/ -->
-<script type="module" src="./js/domain/movimentacao.js?v=20261129a"></script>
+<script type="module" src="./js/domain/movimentacao.js?v=20261129c"></script>
 <script type="module" src="./js/domain/termos.js?v=20261129a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
@@ -3167,6 +3167,8 @@ const motivo = document.getElementById('status-motivo').value.trim();
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.id === assetParaAlterarStatus; });
 if (asset) {
+const validacaoStatus = window.MovDomain.validarMudancaStatus(asset, getData(SK.allocations), novoStatus, getData(SK.employees));
+if (!validacaoStatus.ok) { showToast(validacaoStatus.erro); return; }
 const statusAntigo = asset.status;
 asset.status = novoStatus;
 saveData(SK.assets, assets);
@@ -3213,9 +3215,8 @@ if (!motivo) { showToast('Por favor, informe o motivo do descarte.'); return; }
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.id === assetParaDescartar; });
 if (asset) {
-asset.status = 'discarded';
-asset.observacao = motivo;
-saveData(SK.assets, assets);
+// Encerra a alocação ativa (se houver) e registra o descarte no Histórico (ISSUE-009)
+aplicarMovimentacao(window.MovDomain.descartar(estadoMovimentacao(), { assetId: asset.id, motivo: motivo, responsavel: responsavelAtual() }));
 addLog('Ativo Descartado', 'Ativo ' + asset.uid + ' (' + asset.brand + ' ' + asset.model + ') foi descartado. Motivo: ' + motivo, 'descarte');
 showToast('Ativo descartado com sucesso!');
 fecharModal('modal-descartar');
