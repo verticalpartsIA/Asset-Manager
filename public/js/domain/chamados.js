@@ -5,8 +5,8 @@
  * depender de outro módulo com URL possivelmente em cache.)
  */
 
-export const LIMITE_ANEXOS = 5;
-export const LIMITE_ANEXO_BYTES = 2 * 1024 * 1024;
+export const LIMITE_ANEXOS = 3;
+export const LIMITE_ANEXO_BYTES = 500 * 1024; // cada anexo vai dentro da linha do chamado no banco (sem Storage)
 
 var CONCLUIDOS = ['resolvido', 'fechado'];
 var HORA = 3600000;
@@ -27,7 +27,7 @@ export function proximoIdChamado(tickets, lixeira) {
 /** Limite de tamanho e de quantidade de anexos de um chamado. */
 export function validarAnexo(arquivo, totalAtual) {
   if ((totalAtual || 0) >= LIMITE_ANEXOS) return { ok: false, erro: 'Máximo de ' + LIMITE_ANEXOS + ' anexos por chamado.' };
-  if (arquivo && arquivo.size > LIMITE_ANEXO_BYTES) return { ok: false, erro: 'Arquivo acima de ' + (LIMITE_ANEXO_BYTES / 1024 / 1024) + ' MB.' };
+  if (arquivo && arquivo.size > LIMITE_ANEXO_BYTES) return { ok: false, erro: 'Arquivo acima de ' + Math.round(LIMITE_ANEXO_BYTES / 1024) + ' KB.' };
   return { ok: true };
 }
 
