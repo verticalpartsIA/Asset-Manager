@@ -36,7 +36,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Pronto quando: cobre FR05, FR11 (estrutura), FR12 e a decisão 1; reversão documentada. (~2,5 h)
 
 - [x] **T004** Migration M4: `notificacoes` (audiência `equipe`/`todos`/`usuario`) e `notificacao_leituras` (por usuário), RLS conforme `data-model.md` (INSERT liberado a qualquer autenticado para `audience='todos'` e `tipo='checklist'`), cópia idempotente de `notifications` (`estoque` → `equipe`; demais → `todos`; todas migram como não lidas).
-  - Arquivo: `supabase/migrations/20261201100300_asset_manager_notificacoes_tabelas.sql`
+  - Arquivo: `supabase/migrations/20261129215023_asset_manager_notificacoes_tabelas.sql`
   - Depende de: T001
   - Pronto quando: usuário comum não lê `audience='equipe'`, ainda lê `audience='todos'`, e o colaborador consegue gerar a notificação de ciência de checklist; leituras só do próprio usuário (FR06, FR07). (~1,5 h)
 
@@ -169,7 +169,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 5 — Aplicação e validação
 
-- [ ] **T032** Aplicar M1→M6 em produção (**M1 (20261129200507), M2 (20261129202627) e M3 (20261129213348) aplicadas em 2026-11-29; faltam M4 a M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
+- [ ] **T032** Aplicar M1→M6 em produção (**M1 a M4 aplicadas em 2026-11-29 (20261129200507, 20261129202627, 20261129213348, 20261129215023); faltam M5 e M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
