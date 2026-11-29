@@ -31,6 +31,7 @@
 <!-- Movimentação de ativos (issue #47) e Termos de responsabilidade (issue #46), testados em tests/domain/ -->
 <script type="module" src="./js/domain/movimentacao.js"></script>
 <script type="module" src="./js/domain/termos.js"></script>
+<script type="module" src="./js/domain/html.js"></script>
 <style id="vp-a11y">
   /* #23 — color-scheme acompanha o tema do app (controles/scrollbars nativos) */
   :root[data-theme="dark"]  { color-scheme: dark; }
@@ -2441,30 +2442,14 @@ localStorage.setItem(SK.systemLog, JSON.stringify(logs));
 // Regras de geração/reaproveitamento em public/js/domain/uid.js (puras,
 // testadas em tests/domain/uid.test.mjs — issue #13). Estas duas funções só
 // leem/gravam o estado (getData/saveData) e delegam a decisão ao módulo.
+// O número nunca é reaproveitado: o UID identifica um único equipamento ao longo
+// do tempo (decisão do Gelson, 28/11/2026). Ativo excluído não devolve o número.
 function gerarNumeroSequencial(tipo) {
-// Prioriza reaproveitar o menor UID liberado por uma exclusão definitiva
-// (ver issue #40). UIDs de ativos apenas inativados nunca entram nesta lista.
-let liberados = getData(SK.uidsLiberados);
-if (!liberados || Array.isArray(liberados)) liberados = {};
-const reaproveitado = window.UidDomain.reaproveitarUidLiberado(liberados, tipo);
-if (reaproveitado) {
-saveData(SK.uidsLiberados, reaproveitado.liberados);
-return window.UidDomain.formatarUid(reaproveitado.numero);
-}
 let sequencia = getData(SK.sequenciaAtivos);
 if (!sequencia || Array.isArray(sequencia)) sequencia = {};
 const proximo = window.UidDomain.proximoSequencial(sequencia, tipo);
 saveData(SK.sequenciaAtivos, proximo.sequencia);
 return window.UidDomain.formatarUid(proximo.numero);
-}
-// Devolve o UID de um ativo excluído definitivamente à lista de números
-// disponíveis para reuso, indexada por tipo. Chamada apenas em exclusão
-// definitiva — nunca em inativação (issue #40).
-function liberarUidPorExclusao(uid, tipo) {
-let liberados = getData(SK.uidsLiberados);
-if (!liberados || Array.isArray(liberados)) liberados = {};
-liberados = window.UidDomain.liberarUid(liberados, uid, tipo);
-saveData(SK.uidsLiberados, liberados);
 }
 // Função para obter todos os tipos de ativo (padrão + customizados)
 function getTiposAtivo() {
@@ -2497,12 +2482,12 @@ deptoName = emp.depto;
 }
 html = `
 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-<div><div style="font-size: 11px; color: var(--text-muted);">UID</div><div style="font-size: 14px; font-weight: 700; color: var(--gold-primary);">${asset.uid}</div></div>
-<div><div style="font-size: 11px; color: var(--text-muted);">Tipo</div><div style="font-size: 14px;">${typeLabel(asset.type)}</div></div>
-<div><div style="font-size: 11px; color: var(--text-muted);">Marca/Modelo</div><div style="font-size: 14px;">${asset.brand} ${asset.model}</div></div>
-<div><div style="font-size: 11px; color: var(--text-muted);">Serial</div><div style="font-size: 14px; font-family: monospace;">${asset.serial}</div></div>
-<div><div style="font-size: 11px; color: var(--text-muted);">Departamento</div><div style="font-size: 14px; font-weight: 600;">${deptoName}</div></div>
-<div><div style="font-size: 11px; color: var(--text-muted);">Colaborador</div><div style="font-size: 14px; font-weight: 600; color: var(--gold-primary);">${colabName}</div></div>
+<div><div style="font-size: 11px; color: var(--text-muted);">UID</div><div style="font-size: 14px; font-weight: 700; color: var(--gold-primary);">${escHtml(asset.uid)}</div></div>
+<div><div style="font-size: 11px; color: var(--text-muted);">Tipo</div><div style="font-size: 14px;">${escHtml(typeLabel(asset.type))}</div></div>
+<div><div style="font-size: 11px; color: var(--text-muted);">Marca/Modelo</div><div style="font-size: 14px;">${escHtml(asset.brand)} ${escHtml(asset.model)}</div></div>
+<div><div style="font-size: 11px; color: var(--text-muted);">Serial</div><div style="font-size: 14px; font-family: monospace;">${escHtml(asset.serial)}</div></div>
+<div><div style="font-size: 11px; color: var(--text-muted);">Departamento</div><div style="font-size: 14px; font-weight: 600;">${escHtml(deptoName)}</div></div>
+<div><div style="font-size: 11px; color: var(--text-muted);">Colaborador</div><div style="font-size: 14px; font-weight: 600; color: var(--gold-primary);">${escHtml(colabName)}</div></div>
 </div>
 `;
 } else {
@@ -2511,7 +2496,7 @@ html = `
 <div style="font-size: 40px; margin-bottom: 16px;">📱</div>
 <div style="font-size: 16px; font-weight: 700; color: var(--gold-primary); margin-bottom: 8px;">Ativo Rastreado</div>
 <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
-O ativo com UID <strong style="color: var(--text-primary); font-family: monospace;">${uid}</strong> está registrado no sistema Asset Manager.<br><br>
+O ativo com UID <strong style="color: var(--text-primary); font-family: monospace;">${escHtml(uid)}</strong> está registrado no sistema Asset Manager.<br><br>
 Como você está acessando de um dispositivo sem os dados locais, por favor, abra o sistema no navegador corporativo para visualizar o departamento e colaborador atual.
 </div>
 </div>
@@ -2638,7 +2623,6 @@ document.getElementById('btn-tab-lixeira').style.display = (isAdmin || isTecnico
 aplicarRestricoesEdicaoPorPerfil();
 restaurarEstadoSidebar();
 initData();
-removerDadosTesteAtivosColaboradores();
 purgeTrashAntiga();
 const initialPage = pageFromCurrentPath() || defaultPageForUser(userData);
 showPage(initialPage, navForPage(initialPage), true);
@@ -2749,10 +2733,10 @@ const container = document.getElementById('tipo-ativo-list');
 if (!container) return;
 // Mostra os padrão (não removíveis) + customizados (removíveis)
 let html = TIPOS_ATIVO_PADRAO.map(t => {
-return '<div class="config-item"><span class="config-item-text"><strong style="color: var(--gold-primary);">' + t.codigo + '</strong> — ' + t.nome + ' <span style="font-size: 11px; color: var(--text-muted);">(padrão)</span></span></div>';
+return '<div class="config-item"><span class="config-item-text"><strong style="color: var(--gold-primary);">' + escHtml(t.codigo) + '</strong> — ' + escHtml(t.nome) + ' <span style="font-size: 11px; color: var(--text-muted);">(padrão)</span></span></div>';
 }).join('');
 html += customizados.map((t, i) => {
-return '<div class="config-item"><span class="config-item-text"><strong style="color: var(--gold-primary);">' + t.codigo + '</strong> — ' + t.nome + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerTipoAtivo(' + i + ')" title="Remover">🗑️</button></div></div>';
+return '<div class="config-item"><span class="config-item-text"><strong style="color: var(--gold-primary);">' + escHtml(t.codigo) + '</strong> — ' + escHtml(t.nome) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerTipoAtivo(' + i + ')" title="Remover">🗑️</button></div></div>';
 }).join('');
 container.innerHTML = html;
 }
@@ -2760,7 +2744,7 @@ function adicionarTipoAtivo() {
 const nome = document.getElementById('novo-tipo-nome').value.trim();
 const codigo = document.getElementById('novo-tipo-codigo').value.trim().toUpperCase();
 if (!nome || !codigo) { showToast('Preencha o nome e o código'); return; }
-if (codigo.length > 3) { showToast('O código deve ter no máximo 3 caracteres'); return; }
+if (!/^[A-Z0-9]{1,3}$/.test(codigo)) { showToast('O código deve ter de 1 a 3 letras ou números, sem espaços nem símbolos'); return; }
 const customizados = JSON.parse(localStorage.getItem(SK.tiposAtivo) || '[]');
 const todos = TIPOS_ATIVO_PADRAO.concat(customizados);
 if (todos.find(t => t.codigo === codigo)) { showToast('Este código já existe!'); return; }
@@ -2787,17 +2771,17 @@ const employees = getData(SK.employees).filter(function(e) { return e.status ===
 const container = document.getElementById('config-colab-list');
 if (!container) return;
 container.innerHTML = employees.map(function(e) {
-return '<div class="config-item"><span class="config-item-text">' + e.name + ' — ' + e.depto + ' / ' + e.cargo + ' <span style="color: var(--text-muted); font-size: 11px;">(vpsistema.com)</span></span><div class="config-item-actions"><span style="color: var(--text-muted); font-size: 11px;">Gerenciado no portal</span></div></div>';
+return '<div class="config-item"><span class="config-item-text">' + escHtml(e.name) + ' — ' + escHtml(e.depto) + ' / ' + escHtml(e.cargo) + ' <span style="color: var(--text-muted); font-size: 11px;">(vpsistema.com)</span></span><div class="config-item-actions"><span style="color: var(--text-muted); font-size: 11px;">Gerenciado no portal</span></div></div>';
 }).join('') || '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Nenhum colaborador ativo encontrado</div>';
 }
 function renderConfigList() {
 const deptos = getData(SK.departamentos);
 const cargos = getData(SK.cargos);
 document.getElementById('depto-list').innerHTML = deptos.map(function(d, i) {
-return '<div class="config-item"><span class="config-item-text">' + d + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerDepartamento(' + i + ')">🗑️</button></div></div>';
+return '<div class="config-item"><span class="config-item-text">' + escHtml(d) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerDepartamento(' + i + ')">🗑️</button></div></div>';
 }).join('');
 document.getElementById('cargo-list').innerHTML = cargos.map(function(c, i) {
-return '<div class="config-item"><span class="config-item-text">' + c + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerCargo(' + i + ')">🗑️</button></div></div>';
+return '<div class="config-item"><span class="config-item-text">' + escHtml(c) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerCargo(' + i + ')">🗑️</button></div></div>';
 }).join('');
 atualizarDropdownsColaborador();
 }
@@ -2807,7 +2791,7 @@ document.getElementById('usuario-list').innerHTML = usuarios.map(function(u, i) 
 .filter(function(item) { return item.u.role !== 'user' || contaOrfaDeColaborador(item.u); })
 .map(function(item) {
 const orfaTag = contaOrfaDeColaborador(item.u) ? ' <span style="color: var(--status-maintenance); font-size: 11px;">(conta sem colaborador vinculado)</span>' : '';
-return '<div class="config-item"><span class="config-item-text">' + item.u.name + ' (' + item.u.username + ') - ' + roleLabel(item.u.role) + orfaTag + '</span><div class="config-item-actions"><button class="btn-icon" onclick="reenviarConviteUsuario(' + item.i + ')" title="Reenviar convite por e-mail">✉️</button><button class="btn-icon" onclick="abrirModalEditarUsuario(' + item.i + ')" title="Editar">✏️</button><button class="btn-icon delete" onclick="removerUsuario(' + item.i + ')" title="Remover">🗑️</button></div></div>';
+return '<div class="config-item"><span class="config-item-text">' + escHtml(item.u.name) + ' (' + escHtml(item.u.username) + ') - ' + roleLabel(item.u.role) + orfaTag + '</span><div class="config-item-actions"><button class="btn-icon" onclick="reenviarConviteUsuario(' + item.i + ')" title="Reenviar convite por e-mail">✉️</button><button class="btn-icon" onclick="abrirModalEditarUsuario(' + item.i + ')" title="Editar">✏️</button><button class="btn-icon delete" onclick="removerUsuario(' + item.i + ')" title="Remover">🗑️</button></div></div>';
 }).join('') || '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Nenhum Técnico ou Administrador cadastrado</div>';
 }
 function adicionarDepartamento() {
@@ -2962,7 +2946,7 @@ container.innerHTML = '<div style="text-align: center; padding: 40px; color: var
 return;
 }
 container.innerHTML = filteredLogs.map(function(log) {
-return '<div class="log-entry"><div class="log-timestamp">' + new Date(log.timestamp).toLocaleString('pt-BR') + '</div><div class="log-action"><strong>' + log.action + '</strong>: ' + log.details + '</div><div class="log-user">Por: ' + log.user + ' | Tipo: ' + log.type + '</div></div>';
+return '<div class="log-entry"><div class="log-timestamp">' + new Date(log.timestamp).toLocaleString('pt-BR') + '</div><div class="log-action"><strong>' + escHtml(log.action) + '</strong>: ' + escHtml(log.details) + '</div><div class="log-user">Por: ' + escHtml(log.user) + ' | Tipo: ' + log.type + '</div></div>';
 }).join('');
 }
 function exportarLog() {
@@ -3034,53 +3018,6 @@ if (artigosFaltantes.length > 0) {
 localStorage.setItem(SK.articles, JSON.stringify(articlesAtuais.concat(artigosFaltantes)));
 }
 }
-function removerDadosTesteAtivosColaboradores() {
-const testAssetUids = ['VP-NB-2026-00001', 'VP-CL-2026-00001', 'VP-NB-2026-001', 'VP-NB-2026-002'];
-const testEmployeeNames = ['Ana Silva', 'Carlos Santos', 'Marina Costa', 'Pedro Alves', 'Juliana Lima'];
-const testEmployeeEmails = ['ana@empresa.com', 'carlos@empresa.com', 'marina@empresa.com', 'pedro@empresa.com', 'juliana@empresa.com'];
-const assets = getData(SK.assets);
-const employees = getData(SK.employees);
-const employeesFromPortal = employees.some(function(e) { return e.source === 'vpsistema'; });
-const removedAssetUids = assets.filter(function(a) { return testAssetUids.indexOf(a.uid) !== -1; }).map(function(a) { return a.uid; });
-const removedEmployeeIds = employeesFromPortal ? [] : employees.filter(function(e) {
-return testEmployeeNames.indexOf(e.name) !== -1 || testEmployeeEmails.indexOf(String(e.email || '').toLowerCase()) !== -1;
-}).map(function(e) { return e.id; });
-if (!removedAssetUids.length && !removedEmployeeIds.length) return;
-function isRemovedEmployeeId(id) { return removedEmployeeIds.map(String).indexOf(String(id)) !== -1; }
-saveData(SK.assets, assets.filter(function(a) { return removedAssetUids.indexOf(a.uid) === -1; }));
-if (!employeesFromPortal) saveData(SK.employees, employees.filter(function(e) { return !isRemovedEmployeeId(e.id); }));
-saveData(SK.allocations, getData(SK.allocations).filter(function(a) {
-return removedAssetUids.indexOf(a.asset_uid) === -1 && !isRemovedEmployeeId(a.employee_id);
-}));
-saveData(SK.assetHistory, getData(SK.assetHistory).filter(function(h) {
-return removedAssetUids.indexOf(h.asset_uid) === -1 && testEmployeeNames.indexOf(h.usuario_anterior) === -1 && testEmployeeNames.indexOf(h.usuario_novo) === -1;
-}));
-const checklists = getData(SK.checklists);
-if (Array.isArray(checklists)) {
-saveData(SK.checklists, checklists.filter(function(c) {
-return !isRemovedEmployeeId(c.colaborador_id) && testEmployeeNames.indexOf(c.colaborador_nome) === -1;
-}));
-} else if (checklists && typeof checklists === 'object') {
-Object.keys(checklists).forEach(function(ano) {
-Object.keys(checklists[ano] || {}).forEach(function(semestre) {
-checklists[ano][semestre] = (checklists[ano][semestre] || []).filter(function(c) {
-return !isRemovedEmployeeId(c.colaboradorId) && testEmployeeNames.indexOf(c.colaboradorNome) === -1;
-});
-});
-});
-saveData(SK.checklists, checklists);
-}
-saveData(SK.tickets, getData(SK.tickets).filter(function(t) {
-return removedAssetUids.indexOf(t.asset_uid) === -1 && !isRemovedEmployeeId(t.requester_id);
-}));
-saveData(SK.ticketsTrash, getData(SK.ticketsTrash).filter(function(t) {
-return removedAssetUids.indexOf(t.asset_uid) === -1 && !isRemovedEmployeeId(t.requester_id);
-}));
-saveData(SK.notifications, getData(SK.notifications).filter(function(n) {
-const text = JSON.stringify(n);
-return removedAssetUids.every(function(uid) { return text.indexOf(uid) === -1; }) && testEmployeeNames.every(function(name) { return text.indexOf(name) === -1; });
-}));
-}
 function getData(key) { return JSON.parse(localStorage.getItem(key) || '[]'); }
 function saveData(key, data) {
 localStorage.setItem(key, JSON.stringify(data));
@@ -3135,7 +3072,7 @@ options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { di
 });
 const tbody = document.getElementById('recent-assets-body');
 tbody.innerHTML = assets.slice(-5).reverse().map(function(a) {
-return '<tr><td class="uid-cell">' + a.uid + '</td><td>' + typeLabel(a.type) + '</td><td>' + a.brand + ' ' + a.model + '</td><td style="font-family: monospace; font-size: 12px;">' + a.serial + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td></tr>';
+return '<tr><td class="uid-cell">' + escHtml(a.uid) + '</td><td>' + escHtml(typeLabel(a.type)) + '</td><td>' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</td><td style="font-family: monospace; font-size: 12px;">' + escHtml(a.serial) + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td></tr>';
 }).join('');
 initDashboardDrag();
 }
@@ -3149,7 +3086,7 @@ options: { responsive: true, maintainAspectRatio: true, cutout: '72%', plugins: 
 }
 function renderLegend(containerId, items) {
 document.getElementById(containerId).innerHTML = items.map(function(i) {
-return '<div class="legend-item"><span class="legend-dot" style="background: ' + i.color + ';"></span><span>' + i.label + '</span><span class="legend-value">' + i.value + '</span></div>';
+return '<div class="legend-item"><span class="legend-dot" style="background: ' + i.color + ';"></span><span>' + escHtml(i.label) + '</span><span class="legend-value">' + i.value + '</span></div>';
 }).join('');
 }
 function renderRelatorios() {
@@ -3162,18 +3099,18 @@ const tbody = document.getElementById('rel-table-body');
 tbody.innerHTML = filtered.map(function(a) {
 const alloc = getData(SK.allocations).find(function(al) { return al.asset_uid === a.uid && al.status === 'active'; });
 const emp = alloc ? getData(SK.employees).find(function(e) { return e.id == alloc.employee_id; }) : null;
-return '<tr><td class="uid-cell">' + a.uid + '</td><td>' + typeLabel(a.type) + '</td><td>' + a.brand + ' ' + a.model + '</td><td style="font-family: monospace; font-size: 12px;">' + a.serial + '</td><td>' + (emp ? emp.name : '—') + '</td><td>' + (emp ? emp.depto : '—') + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td><td><button class="btn btn-outline btn-sm" onclick="mostrarQR(\'' + a.uid + '\')">QR</button></td></tr>';
+return '<tr><td class="uid-cell">' + escHtml(a.uid) + '</td><td>' + escHtml(typeLabel(a.type)) + '</td><td>' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</td><td style="font-family: monospace; font-size: 12px;">' + escHtml(a.serial) + '</td><td>' + escHtml(emp ? emp.name : '—') + '</td><td>' + escHtml(emp ? emp.depto : '—') + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td><td><button class="btn btn-outline btn-sm" onclick="mostrarQR(\'' + a.uid + '\')">QR</button></td></tr>';
 }).join('') || '<tr><td colspan="8" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum registro encontrado</td></tr>';
 renderRelCharts(filtered);
 }
 function atualizarFiltrosRelatorio() {
 const employees = getData(SK.employees).filter(function(e) { return e.status === 'active'; });
 const deptos = Array.from(new Set(employees.map(function(e) { return e.depto; }))).sort();
-document.getElementById('f-depto').innerHTML = '<option value="todos">Todos</option>' + deptos.map(function(d) { return '<option value="' + d + '">' + d + '</option>'; }).join('');
-document.getElementById('f-colab').innerHTML = '<option value="todos">Todos</option>' + employees.map(function(e) { return '<option value="' + e.id + '">' + e.name + '</option>'; }).join('');
+document.getElementById('f-depto').innerHTML = '<option value="todos">Todos</option>' + deptos.map(function(d) { return '<option value="' + escHtml(d) + '">' + escHtml(d) + '</option>'; }).join('');
+document.getElementById('f-colab').innerHTML = '<option value="todos">Todos</option>' + employees.map(function(e) { return '<option value="' + e.id + '">' + escHtml(e.name) + '</option>'; }).join('');
 // Atualizar filtro de tipo com todos os tipos de ativo
 const tipos = getTiposAtivo();
-document.getElementById('f-tipo').innerHTML = '<option value="todos">Todos</option>' + tipos.map(function(t) { return '<option value="' + t.codigo + '">' + t.nome + '</option>'; }).join('');
+document.getElementById('f-tipo').innerHTML = '<option value="todos">Todos</option>' + tipos.map(function(t) { return '<option value="' + escHtml(t.codigo) + '">' + escHtml(t.nome) + '</option>'; }).join('');
 }
 function aplicarFiltrosRelatorioLogic(assets) {
 const search = currentFilters.search.toLowerCase();
@@ -3284,9 +3221,9 @@ const observacaoBase = a.observacao || '—';
 const observacao = userScoped ? ('Desde ' + (al && al.date ? new Date(al.date).toLocaleDateString('pt-BR') : '—') + (al && al.condition_out ? ' • Condição: ' + al.condition_out : '') + (observacaoBase !== '—' ? ' • ' + observacaoBase : '')) : observacaoBase;
 let infoExtra = '—';
 if (a.type === 'CL') {
-infoExtra = '<span style="font-size: 11px;">Tel: ' + (a.telefone || '—') + '<br>IMEI: ' + (a.imei || a.serial || '—') + '</span>';
+infoExtra = '<span style="font-size: 11px;">Tel: ' + (escHtml(a.telefone || '—')) + '<br>IMEI: ' + escHtml(a.imei || a.serial || '—') + '</span>';
 } else if (a.type === 'NB' || a.type === 'DK') {
-infoExtra = '<span style="font-size: 11px; font-family: monospace;">ST: ' + (a.serviceTag || '—') + '</span>';
+infoExtra = '<span style="font-size: 11px; font-family: monospace;">ST: ' + (escHtml(a.serviceTag || '—')) + '</span>';
 }
 const holder = item.holder;
 const responsavelAtual = holder ? holder.employeeName : 'Disponível';
@@ -3295,7 +3232,7 @@ if (isAdminUser() && a.status !== 'discarded') { actions += ' <button class="btn
 if (isAdminUser() && a.status !== 'discarded') { actions += ' <button class="btn btn-status btn-sm" onclick="abrirModalStatus(\'' + a.id + '\')"><span aria-hidden="true">⚙️</span> Status</button>'; }
 if (isAdminUser() && a.status !== 'discarded') { actions += ' <button class="btn btn-discarded btn-sm" onclick="abrirModalDescartar(\'' + a.id + '\')">🗑️ Descartar</button>'; }
 if (isAdminUser() && (a.status === 'inactive' || a.status === 'discarded')) { actions += ' <button class="btn btn-danger-outline btn-sm" onclick="abrirModalExcluirAtivo(\'' + a.id + '\')"><span aria-hidden="true">❌</span> Excluir Definitivamente</button>'; }
-return '<tr><td class="uid-cell">' + a.uid + '</td><td>' + typeLabel(a.type) + '</td><td>' + a.brand + ' ' + a.model + '</td><td style="font-family: monospace; font-size: 12px;">' + a.serial + '</td><td>' + infoExtra + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td><td style="font-size: 11px; color: var(--text-secondary);">' + responsavelAtual + '</td><td style="font-size: 11px; color: var(--text-secondary);">' + observacao + '</td><td><div class="btn-group">' + actions + '</div></td></tr>';
+return '<tr><td class="uid-cell">' + escHtml(a.uid) + '</td><td>' + escHtml(typeLabel(a.type)) + '</td><td>' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</td><td style="font-family: monospace; font-size: 12px;">' + escHtml(a.serial) + '</td><td>' + infoExtra + '</td><td><span class="badge badge-' + a.status + '">' + STATUS_LABELS[a.status] + '</span></td><td style="font-size: 11px; color: var(--text-secondary);">' + escHtml(responsavelAtual) + '</td><td style="font-size: 11px; color: var(--text-secondary);">' + escHtml(observacao) + '</td><td><div class="btn-group">' + actions + '</div></td></tr>';
 }).join('') || '<tr><td colspan="9" style="text-align:center; padding:30px; color: var(--text-muted);">' + (userScoped ? 'Nenhum equipamento está atualmente sob sua tutela.' : (ativoBusca ? 'Nenhum ativo encontrado para a busca atual.' : 'Nenhum ativo encontrado')) + '</td></tr>';
 }
 function filtrarAtivos(filtro) { ativoFiltro = filtro; renderAtivos(); }
@@ -3311,36 +3248,36 @@ if(!a) return;
 document.getElementById('modal-asset-details-uid').textContent = a.uid + ' - ' + a.brand + ' ' + a.model;
 let html = '<div class="form-grid">';
 if(a.type === 'CL') {
-html += '<div class="form-field"><label>Telefone</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.telefone || '—') + '</div></div>';
-html += '<div class="form-field"><label>IMEI</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.imei || '—') + '</div></div>';
-html += '<div class="form-field"><label>Armazenamento</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.armazenamento || '—') + '</div></div>';
-html += '<div class="form-field"><label>RAM</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.ram || '—') + '</div></div>';
-html += '<div class="form-field"><label>Sistema</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.sistema || '—') + '</div></div>';
-html += '<div class="form-field"><label>Versão</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.versao || '—') + '</div></div>';
-html += '<div class="form-field"><label>Atualizado</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.atualizado || '—') + '</div></div>';
-html += '<div class="form-field"><label>Intune</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.intune || '—') + '</div></div>';
+html += '<div class="form-field"><label>Telefone</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.telefone || '—')) + '</div></div>';
+html += '<div class="form-field"><label>IMEI</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.imei || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Armazenamento</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.armazenamento || '—')) + '</div></div>';
+html += '<div class="form-field"><label>RAM</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.ram || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Sistema</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.sistema || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Versão</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.versao || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Atualizado</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.atualizado || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Intune</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.intune || '—')) + '</div></div>';
 } else if(a.type === 'NB' || a.type === 'DK') {
-html += '<div class="form-field"><label>Service Tag</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.serviceTag || '—') + '</div></div>';
-html += '<div class="form-field"><label>Sistema Operacional</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.so || '—') + '</div></div>';
-html += '<div class="form-field"><label>Windows Update</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.winupdate || '—') + '</div></div>';
-html += '<div class="form-field"><label>Antivírus</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.antivirus || '—') + '</div></div>';
-html += '<div class="form-field"><label>HD / SSD</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.hd || '—') + '</div></div>';
-html += '<div class="form-field"><label>Processador</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.processador || '—') + '</div></div>';
-html += '<div class="form-field"><label>RAM</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.ram || '—') + '</div></div>';
-html += '<div class="form-field"><label>Bitlocker ID</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.bitlockerId || '—') + '</div></div>';
-html += '<div class="form-field" style="grid-column: 1 / -1;"><label>Bitlocker Recovery Pass</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px; font-family: monospace;">' + (a.bitlockerPass || '—') + '</div></div>';
-html += '<div class="form-field"><label>Anydesk</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.anydesk || '—') + '</div></div>';
-html += '<div class="form-field"><label>Intune</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.intune || '—') + '</div></div>';
+html += '<div class="form-field"><label>Service Tag</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.serviceTag || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Sistema Operacional</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.so || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Windows Update</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.winupdate || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Antivírus</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.antivirus || '—')) + '</div></div>';
+html += '<div class="form-field"><label>HD / SSD</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.hd || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Processador</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.processador || '—')) + '</div></div>';
+html += '<div class="form-field"><label>RAM</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.ram || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Bitlocker ID</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.bitlockerId || '—')) + '</div></div>';
+html += '<div class="form-field" style="grid-column: 1 / -1;"><label>Bitlocker Recovery Pass</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px; font-family: monospace;">' + (escHtml(a.bitlockerPass || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Anydesk</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.anydesk || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Intune</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.intune || '—')) + '</div></div>';
 } else if(a.type === 'TB') {
-html += '<div class="form-field"><label>Armazenamento</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.armazenamento || '—') + '</div></div>';
-html += '<div class="form-field"><label>RAM</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.ram || '—') + '</div></div>';
-html += '<div class="form-field"><label>Sistema</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.sistema || '—') + '</div></div>';
-html += '<div class="form-field"><label>Versão</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.versao || '—') + '</div></div>';
-html += '<div class="form-field"><label>Atualizado</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.atualizado || '—') + '</div></div>';
-html += '<div class="form-field"><label>Intune</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (a.intune || '—') + '</div></div>';
+html += '<div class="form-field"><label>Armazenamento</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.armazenamento || '—')) + '</div></div>';
+html += '<div class="form-field"><label>RAM</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.ram || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Sistema</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.sistema || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Versão</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.versao || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Atualizado</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.atualizado || '—')) + '</div></div>';
+html += '<div class="form-field"><label>Intune</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">' + (escHtml(a.intune || '—')) + '</div></div>';
 } else if(a.type === 'HS') {
-html += `<div class="form-field"><label>Tipo de Conexão</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">${a.conexao || 'USB'}</div></div>`;
-html += `<div class="form-field"><label>Microfone</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">${a.microfone || 'Sim (Integrado)'}</div></div>`;
+html += `<div class="form-field"><label>Tipo de Conexão</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">${escHtml(a.conexao || 'USB')}</div></div>`;
+html += `<div class="form-field"><label>Microfone</label><div style="padding: 10px; background: var(--black-tertiary); border-radius: 8px;">${escHtml(a.microfone || 'Sim (Integrado)')}</div></div>`;
 } else {
 html += '<div style="color: var(--text-muted); grid-column: 1 / -1;">Nenhum detalhe de hardware específico para este tipo de dispositivo.</div>';
 }
@@ -3482,21 +3419,17 @@ if (!assetParaExcluir) return;
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.id === assetParaExcluir; });
 if (!asset) return;
-// Antes de liberar o UID, remove todo registro vinculado a ele
-// (alocações, histórico, chamados) — senão, ao reaproveitar o UID num
-// ativo novo, esses registros antigos passam a ser atribuídos ao
-// substituto (ex: incidentes e alocações do equipamento descartado
-// aparecem como se fossem do novo). Ver revisão do PR #42.
+// Remove todo registro vinculado ao UID (alocações, histórico, chamados).
+// Comportamento herdado do PR #42, do tempo em que o número era reaproveitado;
+// o UID não é mais reutilizado, então manter ou arquivar esses registros é
+// decisão pendente do Gelson (ver issue de auditoria do ativo).
 saveData(SK.allocations, getData(SK.allocations).filter(function(a) { return a.asset_uid !== asset.uid; }));
 saveData(SK.assetHistory, getData(SK.assetHistory).filter(function(h) { return h.asset_uid !== asset.uid; }));
 saveData(SK.tickets, getData(SK.tickets).filter(function(t) { return t.asset_uid !== asset.uid; }));
 saveData(SK.ticketsTrash, getData(SK.ticketsTrash).filter(function(t) { return t.asset_uid !== asset.uid; }));
-// Exclusão definitiva libera o UID para reuso (issue #40). Isso é
-// deliberadamente diferente de inativar, que nunca libera o UID.
-liberarUidPorExclusao(asset.uid, asset.type);
 saveData(SK.assets, assets.filter(function(a) { return a.id !== assetParaExcluir; }));
-addLog('Ativo Excluído', 'Ativo ' + asset.uid + ' (' + asset.brand + ' ' + asset.model + ') foi excluído definitivamente, junto com alocações/histórico/chamados vinculados. UID liberado para reutilização.', 'exclusao');
-showToast('Ativo ' + asset.uid + ' excluído definitivamente. UID liberado para reutilização.');
+addLog('Ativo Excluído', 'Ativo ' + asset.uid + ' (' + asset.brand + ' ' + asset.model + ') foi excluído definitivamente, junto com alocações/histórico/chamados vinculados. O número do UID não será reutilizado.', 'exclusao');
+showToast('Ativo ' + asset.uid + ' excluído definitivamente. O número do UID não será reutilizado.');
 fecharModal('modal-excluir-ativo');
 assetParaExcluir = null;
 renderAtivos();
@@ -3506,12 +3439,12 @@ function popularDropdownTipos() {
 const select = document.getElementById('cad-tipo');
 const tipos = getTiposAtivo();
 select.innerHTML = '<option value="">Selecione...</option>' + tipos.map(function(t) {
-return '<option value="' + t.codigo + '">' + t.nome + ' (' + t.codigo + ')</option>';
+return '<option value="' + escHtml(t.codigo) + '">' + escHtml(t.nome) + ' (' + escHtml(t.codigo) + ')</option>';
 }).join('');
 }
 function gerarCamposDinamicosHtml(tipo, prefix, a) {
 a = a || {};
-const v = function(field) { return (a[field] !== undefined && a[field] !== null) ? a[field] : ''; };
+const v = function(field) { return (a[field] !== undefined && a[field] !== null) ? escHtml(a[field]) : ''; };
 const sel = function(field, val) { return a[field] === val ? ' selected' : ''; };
 let html = '';
 if (tipo === 'CL') {
@@ -3692,13 +3625,13 @@ function atualizarDropdownsColaborador() {
 const deptos = getData(SK.departamentos);
 const cargos = getData(SK.cargos);
 const deptoSelect = document.getElementById('col-depto');
-deptoSelect.innerHTML = '<option value="">Selecione...</option>' + deptos.map(function(d) { return '<option value="' + d + '">' + d + '</option>'; }).join('');
+deptoSelect.innerHTML = '<option value="">Selecione...</option>' + deptos.map(function(d) { return '<option value="' + escHtml(d) + '">' + escHtml(d) + '</option>'; }).join('');
 const cargoSelect = document.getElementById('col-cargo');
-cargoSelect.innerHTML = '<option value="">Selecione...</option>' + cargos.map(function(c) { return '<option value="' + c + '">' + c + '</option>'; }).join('');
+cargoSelect.innerHTML = '<option value="">Selecione...</option>' + cargos.map(function(c) { return '<option value="' + escHtml(c) + '">' + escHtml(c) + '</option>'; }).join('');
 const editarDeptoSelect = document.getElementById('editar-colab-depto');
-editarDeptoSelect.innerHTML = '<option value="">Selecione...</option>' + deptos.map(function(d) { return '<option value="' + d + '">' + d + '</option>'; }).join('');
+editarDeptoSelect.innerHTML = '<option value="">Selecione...</option>' + deptos.map(function(d) { return '<option value="' + escHtml(d) + '">' + escHtml(d) + '</option>'; }).join('');
 const editarCargoSelect = document.getElementById('editar-colab-cargo');
-editarCargoSelect.innerHTML = '<option value="">Selecione...</option>' + cargos.map(function(c) { return '<option value="' + c + '">' + c + '</option>'; }).join('');
+editarCargoSelect.innerHTML = '<option value="">Selecione...</option>' + cargos.map(function(c) { return '<option value="' + escHtml(c) + '">' + escHtml(c) + '</option>'; }).join('');
 }
 let colabFiltro = 'todos';
 function renderColaboradores() {
@@ -3716,7 +3649,7 @@ tbody.innerHTML = filtered.map(function(e) {
 const badgeClass = e.status === 'active' ? 'active' : 'inactive';
 const badgeLabel = e.status === 'active' ? 'Ativo' : 'Inativo';
 const origem = e.source === 'vpsistema' ? 'vpsistema.com' : 'Somente leitura';
-return '<tr><td><strong>' + e.name + '</strong></td><td>' + (e.email || '—') + '</td><td>' + (e.depto || '—') + '</td><td>' + (e.cargo || 'Colaborador') + '</td><td><span class="badge badge-' + badgeClass + '">' + badgeLabel + '</span></td><td><span style="color: var(--text-muted); font-size: 11px;">' + origem + '</span></td></tr>';
+return '<tr><td><strong>' + escHtml(e.name) + '</strong></td><td>' + (escHtml(e.email || '—')) + '</td><td>' + (escHtml(e.depto || '—')) + '</td><td>' + (escHtml(e.cargo || 'Colaborador')) + '</td><td><span class="badge badge-' + badgeClass + '">' + badgeLabel + '</span></td><td><span style="color: var(--text-muted); font-size: 11px;">' + origem + '</span></td></tr>';
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum colaborador encontrado</td></tr>';
 }
 function filtrarColaboradores(filtro) { colabFiltro = filtro; renderColaboradores(); }
@@ -3774,7 +3707,7 @@ const assets = getData(SK.assets);
 tbody.innerHTML = allocations.map(function(al) {
 const asset = assets.find(function(a) { return a.uid === al.asset_uid; });
 if (!asset) return '';
-return '<tr><td>' + typeLabel(asset.type) + '</td><td>' + asset.brand + ' ' + asset.model + '</td><td>' + asset.serial + '</td><td class="uid-cell">' + asset.uid + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td>' + '<span class="badge badge-' + asset.status + '">' + (STATUS_LABELS[asset.status] || asset.status) + '</span>' + '</td></tr>';
+return '<tr><td>' + escHtml(typeLabel(asset.type)) + '</td><td>' + escHtml(asset.brand) + ' ' + escHtml(asset.model) + '</td><td>' + escHtml(asset.serial) + '</td><td class="uid-cell">' + escHtml(asset.uid) + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td>' + '<span class="badge badge-' + asset.status + '">' + (STATUS_LABELS[asset.status] || asset.status) + '</span>' + '</td></tr>';
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum dispositivo alocado para você no momento.</td></tr>';
 }
 function removerAcentos(str) {
@@ -3970,8 +3903,8 @@ const allAllocations = getData(SK.allocations);
 const allocations = allAllocations.filter(function(al) { return al.status === 'active'; });
 const allocationsInativas = allAllocations.filter(function(al) { return al.status === 'inactive'; });
 const termos = getData(SK.termos);
-document.getElementById('alloc-emp').innerHTML = '<option value="">Selecione...</option>' + employees.map(function(e) { return '<option value="' + e.id + '">' + e.name + ' - ' + e.depto + ' (' + e.email + ')' + '</option>'; }).join('');
-document.getElementById('alloc-asset').innerHTML = '<option value="">Selecione...</option>' + assets.map(function(a) { return '<option value="' + a.uid + '">' + a.uid + ' - ' + a.brand + ' ' + a.model + '</option>'; }).join('');
+document.getElementById('alloc-emp').innerHTML = '<option value="">Selecione...</option>' + employees.map(function(e) { return '<option value="' + e.id + '">' + escHtml(e.name) + ' - ' + escHtml(e.depto) + ' (' + escHtml(e.email) + ')' + '</option>'; }).join('');
+document.getElementById('alloc-asset').innerHTML = '<option value="">Selecione...</option>' + assets.map(function(a) { return '<option value="' + escHtml(a.uid) + '">' + escHtml(a.uid) + ' - ' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</option>'; }).join('');
 const tbody = document.getElementById('alloc-table-body');
 // Lista = alocações ativas de colaboradores ativos + de inativos que ainda têm ativos em posse (issue #47).
 const naLista = window.MovDomain.colaboradoresNaListaDeAlocacao(allEmployees, allAllocations);
@@ -3981,7 +3914,7 @@ const pendentesInativos = naLista.filter(function(x) { return x.inativo; });
 const avisoPend = document.getElementById('alloc-aviso-inativos');
 if (avisoPend) {
 avisoPend.style.display = pendentesInativos.length ? 'block' : 'none';
-avisoPend.innerHTML = pendentesInativos.length ? ('<strong>Atenção:</strong> ' + pendentesInativos.length + ' colaborador(es) inativo(s) ainda com ativos em posse: ' + pendentesInativos.map(function(x) { return x.employee.name + ' (' + x.pendentes.length + ')'; }).join(', ') + '. Registre a devolução, realoque os ativos ou assine um termo de devolução para regularizar.') : '';
+avisoPend.innerHTML = pendentesInativos.length ? ('<strong>Atenção:</strong> ' + pendentesInativos.length + ' colaborador(es) inativo(s) ainda com ativos em posse: ' + pendentesInativos.map(function(x) { return escHtml(x.employee.name) + ' (' + x.pendentes.length + ')'; }).join(', ') + '. Registre a devolução, realoque os ativos ou assine um termo de devolução para regularizar.') : '';
 }
 tbody.innerHTML = allocations.map(function(al) {
 const emp = allEmployees.find(function(e) { return e.id == al.employee_id; });
@@ -3995,13 +3928,13 @@ acoes = '<button class="btn btn-warning-outline btn-sm" onclick="desalocarAtivo(
 if (inativo) acoes += ' <button class="btn btn-outline btn-sm" onclick="abrirModalRealocar(\'' + al.id + '\')">Realocar</button>';
 if (!termo) acoes += ' <button class="btn btn-outline btn-sm" onclick="abrirTermoDeAlocacao(\'' + al.id + '\')">📄 Gerar termo</button>';
 }
-return '<tr' + (inativo ? ' style="background: rgba(245, 158, 11, 0.08);"' : '') + '><td><strong>' + (emp ? emp.name : 'N/A') + '</strong>' + inativoBadge + '</td><td>' + (emp ? emp.depto : 'N/A') + '</td><td class="uid-cell">' + al.asset_uid + termoBadge + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td><span class="badge badge-assigned">Alocado</span></td><td>' + acoes + '</td></tr>';
+return '<tr' + (inativo ? ' style="background: rgba(245, 158, 11, 0.08);"' : '') + '><td><strong>' + escHtml(emp ? emp.name : 'N/A') + '</strong>' + inativoBadge + '</td><td>' + escHtml(emp ? emp.depto : 'N/A') + '</td><td class="uid-cell">' + escHtml(al.asset_uid) + termoBadge + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td><span class="badge badge-assigned">Alocado</span></td><td>' + acoes + '</td></tr>';
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhuma alocação ativa</td></tr>';
 const tbodyInativas = document.getElementById('alloc-inactive-table-body');
 if (tbodyInativas) {
 tbodyInativas.innerHTML = allocationsInativas.map(function(al) {
 const emp = allEmployees.find(function(e) { return e.id == al.employee_id; });
-return '<tr><td><strong>' + (emp ? emp.name : 'N/A') + '</strong></td><td>' + (emp ? emp.depto : 'N/A') + '</td><td class="uid-cell">' + al.asset_uid + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td><span class="badge badge-inactive">Devolvido</span></td></tr>';
+return '<tr><td><strong>' + escHtml(emp ? emp.name : 'N/A') + '</strong></td><td>' + escHtml(emp ? emp.depto : 'N/A') + '</td><td class="uid-cell">' + escHtml(al.asset_uid) + '</td><td>' + new Date(al.date).toLocaleDateString('pt-BR') + '</td><td><span class="badge badge-inactive">Devolvido</span></td></tr>';
 }).join('') || '<tr><td colspan="5" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhuma alocação inativa</td></tr>';
 }
 }
@@ -4012,7 +3945,8 @@ let _sincTermosEmAndamento = false;
 function termoStatusLabel(st) {
 return { rascunho: 'Pendente de envio', enviado: 'Enviado', assinado: 'Assinado', expirado: 'Expirado', cancelado: 'Cancelado' }[st] || st;
 }
-function escHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function escHtml(v) { return window.HtmlDomain ? window.HtmlDomain.escapar(v) : String(v == null ? '' : v).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function escUrl(v) { return window.HtmlDomain ? window.HtmlDomain.urlDados(v) : ''; }
 function termoTemplateVigente() {
 let tpls = getData(SK.termoTemplates);
 let vigente = tpls.find(function(t) { return t.ativo; });
@@ -4580,7 +4514,7 @@ const canvas = container.querySelector('canvas');
 const img = container.querySelector('img');
 const imgData = canvas ? canvas.toDataURL() : (img ? img.src : '');
 const printWindow = window.open('', '', 'width=400,height=500');
-printWindow.document.write('<html><head><title>Etiqueta ' + uid + '</title><style>body { font-family: Arial; text-align: center; padding: 20px; background: #ffffff; color: #000000; } .label { border: 2px solid #000000; padding: 20px; display: inline-block; background: #ffffff; } .uid { font-family: monospace; font-size: 16px; font-weight: bold; margin-top: 15px; color: #000000; }</style></head><body><div class="label">' + (imgData ? '<img src="' + imgData + '" width="200" height="200" alt="QR Code do ativo">' : '') + '<div class="uid">' + uid + '</div></div><script>setTimeout(function(){window.print();},300)<\/script></body></html>');
+printWindow.document.write('<html><head><title>Etiqueta ' + escHtml(uid) + '</title><style>body { font-family: Arial; text-align: center; padding: 20px; background: #ffffff; color: #000000; } .label { border: 2px solid #000000; padding: 20px; display: inline-block; background: #ffffff; } .uid { font-family: monospace; font-size: 16px; font-weight: bold; margin-top: 15px; color: #000000; }</style></head><body><div class="label">' + (imgData ? '<img src="' + escUrl(imgData) + '" width="200" height="200" alt="QR Code do ativo">' : '') + '<div class="uid">' + escHtml(uid) + '</div></div><script>setTimeout(function(){window.print();},300)<\/script></body></html>');
 printWindow.document.close();
 }
 function exportarPDF(tipo) {
@@ -4701,11 +4635,11 @@ let cls = 'badge-available';
 if(s.level === 'Quase cheio') cls = 'badge-assigned';
 if(s.level === 'Na metade') cls = 'badge-maintenance';
 if(s.level === 'Menos da metade') cls = 'badge-discarded';
-nivelCell = '<span class="badge ' + cls + '">' + s.level + '</span>';
+nivelCell = '<span class="badge ' + cls + '">' + escHtml(s.level) + '</span>';
 }
-return '<tr><td>' + s.model + '</td><td>' + s.specifics + '</td><td>' + nivelCell + '</td><td>' + s.quantity + '</td><td><span class="badge ' + statusClass + '">' + s.status + '</span></td><td>' + acoes + '</td></tr>';
+return '<tr><td>' + escHtml(s.model) + '</td><td>' + escHtml(s.specifics) + '</td><td>' + nivelCell + '</td><td>' + s.quantity + '</td><td><span class="badge ' + statusClass + '">' + s.status + '</span></td><td>' + acoes + '</td></tr>';
 }
-return '<tr><td>' + s.model + '</td><td>' + s.specifics + '</td><td>' + s.quantity + '</td><td><span class="badge ' + statusClass + '">' + s.status + '</span></td><td>' + acoes + '</td></tr>';
+return '<tr><td>' + escHtml(s.model) + '</td><td>' + escHtml(s.specifics) + '</td><td>' + s.quantity + '</td><td><span class="badge ' + statusClass + '">' + s.status + '</span></td><td>' + acoes + '</td></tr>';
 }).join('') || '<tr><td colspan="' + colspan + '" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum item no estoque</td></tr>';
 }
 function excluirSuprimento(id, tipo) {
@@ -4835,7 +4769,7 @@ renderAnexosPreview();
 const employees = getData(SK.employees).filter(function(e) { return e.status === 'active'; });
 const select = document.getElementById('chamado-colaborador');
 select.innerHTML = '<option value="">Selecione o colaborador...</option>' +
-employees.map(function(e) { return '<option value="' + e.id + '">' + e.name + ' - ' + e.depto + '</option>'; }).join('');
+employees.map(function(e) { return '<option value="' + e.id + '">' + escHtml(e.name) + ' - ' + escHtml(e.depto) + '</option>'; }).join('');
 if (currentUser && currentUser.role === 'user' && currentUser.employee_id) {
 select.value = currentUser.employee_id;
 select.disabled = true;
@@ -4859,12 +4793,12 @@ if (asset) { equipamentosEncontrados.push({ uid: asset.uid, descricao: asset.bra
 if (equipamentosEncontrados.length === 0) { container.innerHTML = '<div style="padding: 10px; color: var(--text-muted); font-size: 13px;">Nenhum equipamento encontrado</div>'; document.getElementById('chamado-equipamento-uid').value = ''; }
 else if (equipamentosEncontrados.length === 1) {
 const eq = equipamentosEncontrados[0];
-container.innerHTML = '<div style="padding: 10px; background: var(--black-secondary); border-radius: 8px; font-size: 13px;">' + eq.descricao + '</div>';
+container.innerHTML = '<div style="padding: 10px; background: var(--black-secondary); border-radius: 8px; font-size: 13px;">' + escHtml(eq.descricao) + '</div>';
 document.getElementById('chamado-equipamento-uid').value = eq.uid;
 } else {
 let html = '<select id="equipamento-select" onchange="selecionarEquipamento(this.value)" style="width: 100%; padding: 10px; background: var(--black-tertiary); border: 1px solid var(--border-subtle); border-radius: 8px; color: var(--text-primary);">';
 html += '<option value="">Selecione o equipamento...</option>';
-equipamentosEncontrados.forEach(function(eq) { html += '<option value="' + eq.uid + '">' + eq.uid + ' - ' + eq.descricao + '</option>'; });
+equipamentosEncontrados.forEach(function(eq) { html += '<option value="' + escHtml(eq.uid) + '">' + escHtml(eq.uid) + ' - ' + escHtml(eq.descricao) + '</option>'; });
 html += '</select>';
 container.innerHTML = html;
 }
@@ -4925,7 +4859,7 @@ container.innerHTML = ticketsFiltrados.map(function(ticket) {
 const prioridade = PRIORIDADES_CHAMADO[ticket.priority];
 const status = STATUS_CHAMADO[ticket.status];
 const dataCriacao = new Date(ticket.created_at).toLocaleString('pt-BR');
-return '<div class="ticket-card" role="button" tabindex="0" onclick="verDetalhesChamado(\'' + ticket.id + '\')" onkeydown="onCardKeydown(event)"><div class="ticket-header"><div><div class="ticket-id">' + ticket.id + '</div><div class="ticket-subject">' + ticket.subject + '</div></div><div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;"><span class="badge ' + status.class + '">' + status.label + '</span><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + prioridade.label + '</span></div></div><div class="ticket-meta"><div class="ticket-meta-item">📅 ' + dataCriacao + '</div>' + getSlaIndicator(ticket) + '</div></div>';
+return '<div class="ticket-card" role="button" tabindex="0" onclick="verDetalhesChamado(\'' + ticket.id + '\')" onkeydown="onCardKeydown(event)"><div class="ticket-header"><div><div class="ticket-id">' + ticket.id + '</div><div class="ticket-subject">' + escHtml(ticket.subject) + '</div></div><div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;"><span class="badge ' + status.class + '">' + escHtml(status.label) + '</span><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + escHtml(prioridade.label) + '</span></div></div><div class="ticket-meta"><div class="ticket-meta-item">📅 ' + dataCriacao + '</div>' + getSlaIndicator(ticket) + '</div></div>';
 }).join('');
 }
 function getSlaIndicator(ticket) {
@@ -4951,8 +4885,8 @@ if (ticketsFiltrados.length === 0) { container.innerHTML = '<div style="text-ali
 container.innerHTML = ticketsFiltrados.map(function(ticket) {
 const prioridade = PRIORIDADES_CHAMADO[ticket.priority];
 const status = STATUS_CHAMADO[ticket.status];
-const atendente = ticket.atendido_por_nome ? '<div class="ticket-meta-item">🔧 Atendido por: ' + ticket.atendido_por_nome + '</div>' : '<div class="ticket-meta-item">🔧 Aguardando atendimento</div>';
-return '<div class="ticket-card" role="button" tabindex="0" onclick="verDetalhesChamado(\'' + ticket.id + '\')" onkeydown="onCardKeydown(event)"><div class="ticket-header"><div><div class="ticket-id">' + ticket.id + '</div><div class="ticket-subject">' + ticket.subject + '</div><div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Solicitante: ' + ticket.requester_name + '</div></div><div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;"><span class="badge ' + status.class + '">' + status.label + '</span><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + prioridade.label + '</span></div></div><div class="ticket-meta"><div class="ticket-meta-item">📅 ' + new Date(ticket.created_at).toLocaleString('pt-BR') + '</div>' + atendente + '</div></div>';
+const atendente = ticket.atendido_por_nome ? '<div class="ticket-meta-item">🔧 Atendido por: ' + escHtml(ticket.atendido_por_nome) + '</div>' : '<div class="ticket-meta-item">🔧 Aguardando atendimento</div>';
+return '<div class="ticket-card" role="button" tabindex="0" onclick="verDetalhesChamado(\'' + ticket.id + '\')" onkeydown="onCardKeydown(event)"><div class="ticket-header"><div><div class="ticket-id">' + ticket.id + '</div><div class="ticket-subject">' + escHtml(ticket.subject) + '</div><div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Solicitante: ' + escHtml(ticket.requester_name) + '</div></div><div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;"><span class="badge ' + status.class + '">' + escHtml(status.label) + '</span><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + escHtml(prioridade.label) + '</span></div></div><div class="ticket-meta"><div class="ticket-meta-item">📅 ' + new Date(ticket.created_at).toLocaleString('pt-BR') + '</div>' + atendente + '</div></div>';
 }).join('');
 }
 function filtrarMeusAtendimentos(filter) { filtroMeusAtendimentos = filter; renderMeusAtendimentos(); }
@@ -5007,17 +4941,17 @@ let equipamentoHtml = '';
 if (ticket.asset_uid) {
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.uid === ticket.asset_uid; });
-if (asset) { equipamentoHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">EQUIPAMENTO RELACIONADO</div><div style="font-size: 13px; padding: 12px; background: var(--black-secondary); border-radius: 8px;"><span class="uid-cell">' + asset.uid + '</span><br>' + asset.brand + ' ' + asset.model + ' (' + asset.serial + ')</div></div>'; }
+if (asset) { equipamentoHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">EQUIPAMENTO RELACIONADO</div><div style="font-size: 13px; padding: 12px; background: var(--black-secondary); border-radius: 8px;"><span class="uid-cell">' + escHtml(asset.uid) + '</span><br>' + escHtml(asset.brand) + ' ' + escHtml(asset.model) + ' (' + escHtml(asset.serial) + ')</div></div>'; }
 }
 let imagemHtml = '';
 if (ticket.anexos && ticket.anexos.length > 0) {
 imagemHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">ANEXOS (' + ticket.anexos.length + ')</div><div class="upload-multi-grid">' + ticket.anexos.map(function(a) {
-const conteudo = a.isImage ? '<img src="' + a.dataUrl + '" alt="' + a.name + '">' : '<div class="file-generic">📄</div>';
-return '<a href="' + a.dataUrl + '" download="' + a.name + '" style="text-decoration:none;"><div class="upload-multi-item">' + conteudo + '<div class="file-name">' + a.name + '</div></div></a>';
+const conteudo = a.isImage ? '<img src="' + escUrl(a.dataUrl) + '" alt="' + escHtml(a.name) + '">' : '<div class="file-generic">📄</div>';
+return '<a href="' + escUrl(a.dataUrl) + '" download="' + escHtml(a.name) + '" style="text-decoration:none;"><div class="upload-multi-item">' + conteudo + '<div class="file-name">' + escHtml(a.name) + '</div></div></a>';
 }).join('') + '</div></div>';
-} else if (ticket.imagem) { imagemHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">IMAGEM ANEXADA</div><div style="max-width: 400px; border-radius: 8px; overflow: hidden;"><img src="' + ticket.imagem + '" alt="Imagem do chamado" style="width: 100%; border-radius: 8px;"></div></div>'; }
+} else if (ticket.imagem) { imagemHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">IMAGEM ANEXADA</div><div style="max-width: 400px; border-radius: 8px; overflow: hidden;"><img src="' + escUrl(ticket.imagem) + '" alt="Imagem do chamado" style="width: 100%; border-radius: 8px;"></div></div>'; }
 let atendidoHtml = '';
-if (ticket.atendido_por_nome) { atendidoHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">ATENDIDO POR</div><div style="font-size: 13px; padding: 12px; background: var(--black-secondary); border-radius: 8px;">' + ticket.atendido_por_nome + '</div></div>'; }
+if (ticket.atendido_por_nome) { atendidoHtml = '<div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">ATENDIDO POR</div><div style="font-size: 13px; padding: 12px; background: var(--black-secondary); border-radius: 8px;">' + escHtml(ticket.atendido_por_nome) + '</div></div>'; }
 let excluirPanel = '';
 if (isAdmin || isTecnico) {
 excluirPanel = '<div style="margin-top: 20px; padding: 16px; background: var(--black-secondary); border-radius: 8px; border: 1px solid rgba(220, 38, 38, 0.3);"><div style="font-size: 13px; font-weight: 700; margin-bottom: 12px; color: #dc2626;">Zona de Risco</div><button class="btn btn-discarded btn-sm" onclick="excluirChamado(\'' + ticket.id + '\')"><span aria-hidden="true">🗑️</span> Excluir Chamado</button><div style="font-size: 11px; color: var(--text-muted); margin-top: 8px;">O chamado será movido para a Lixeira e removido definitivamente em até 90 dias.</div></div>';
@@ -5032,7 +4966,7 @@ tecnicoPanel = '<div style="margin-top: 20px; padding: 16px; background: var(--b
 }
 }
 const content = document.getElementById('chamado-detalhes-content');
-content.innerHTML = '<div class="modal-title">' + ticket.subject + '</div><div class="modal-subtitle">' + ticket.id + '</div><div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin: 20px 0;"><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">STATUS</div><span class="badge ' + status.class + '">' + status.label + '</span></div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">PRIORIDADE</div><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + prioridade.label + '</span></div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">SLA</div>' + getSlaIndicator(ticket) + '</div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">SOLICITANTE</div><div style="font-size: 13px; font-weight: 600;">' + ticket.requester_name + '</div></div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">DATA DE ABERTURA</div><div style="font-size: 13px;">' + new Date(ticket.created_at).toLocaleString('pt-BR') + '</div></div></div><div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">DESCRIÇÃO</div><div style="padding: 16px; background: var(--black-secondary); border-radius: 8px; line-height: 1.6;">' + ticket.description + '</div></div>' + equipamentoHtml + imagemHtml + atendidoHtml + excluirPanel + (isAdmin ? '<div style="margin-top: 20px; padding: 16px; background: var(--black-secondary); border-radius: 8px;"><div style="font-size: 13px; font-weight: 700; margin-bottom: 12px; color: var(--gold-primary);">Ações do Técnico</div><div style="display: flex; gap: 12px; flex-wrap: wrap;"><select id="change-status" style="flex: 1; min-width: 150px; padding: 8px; background: var(--black-tertiary); border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-primary);"><option value="">Alterar Status...</option>' + Object.keys(STATUS_CHAMADO).map(function(s) { return '<option value="' + s + '"' + (ticket.status === s ? ' selected' : '') + '>' + STATUS_CHAMADO[s].label + '</option>'; }).join('') + '</select><button class="btn btn-primary btn-sm" onclick="alterarStatusChamado(\'' + ticket.id + '\')">Aplicar</button></div></div>' : '') + tecnicoPanel + '<div style="margin-top: 20px;"><div style="font-size: 13px; font-weight: 700; margin-bottom: 12px; color: var(--gold-primary);">Comentários (' + ticketComments.length + ')</div><div style="max-height: 300px; overflow-y: auto;">' + (ticketComments.length === 0 ? '<div style="text-align: center; padding: 20px; color: var(--text-muted);">Nenhum comentário ainda</div>' : ticketComments.map(function(comment) { return '<div class="comment-item' + (comment.is_internal ? ' internal' : '') + '"><div class="comment-header"><span class="comment-author">' + comment.author_name + '</span><span>' + new Date(comment.created_at).toLocaleString('pt-BR') + '</span></div><div class="comment-body">' + comment.body + (comment.is_internal ? '<span class="comment-internal-badge">Interno</span>' : '') + '</div></div>'; }).join('')) + '</div><div style="margin-top: 16px; padding: 16px; background: var(--black-secondary); border-radius: 8px;"><div style="font-size: 12px; font-weight: 700; margin-bottom: 8px;">Adicionar Comentário</div><textarea id="novo-comentario" placeholder="Digite seu comentário..." style="width: 100%; min-height: 80px; padding: 10px; background: var(--black-tertiary); border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-primary); resize: vertical; font-family: \'Inter\', sans-serif;"></textarea>' + (isAdmin ? '<div style="margin-top: 8px;"><label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer;"><input type="checkbox" id="comentario-interno"><span>Comentário interno (não visível para o usuário)</span></label></div>' : '') + '<button class="btn btn-primary btn-sm" style="margin-top: 12px;" onclick="adicionarComentario(\'' + ticket.id + '\')">Enviar Comentário</button></div></div>';
+content.innerHTML = '<div class="modal-title">' + escHtml(ticket.subject) + '</div><div class="modal-subtitle">' + ticket.id + '</div><div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin: 20px 0;"><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">STATUS</div><span class="badge ' + status.class + '">' + escHtml(status.label) + '</span></div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">PRIORIDADE</div><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + escHtml(prioridade.label) + '</span></div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">SLA</div>' + getSlaIndicator(ticket) + '</div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">SOLICITANTE</div><div style="font-size: 13px; font-weight: 600;">' + escHtml(ticket.requester_name) + '</div></div><div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">DATA DE ABERTURA</div><div style="font-size: 13px;">' + new Date(ticket.created_at).toLocaleString('pt-BR') + '</div></div></div><div style="margin-top: 16px;"><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">DESCRIÇÃO</div><div style="padding: 16px; background: var(--black-secondary); border-radius: 8px; line-height: 1.6;">' + escHtml(ticket.description) + '</div></div>' + equipamentoHtml + imagemHtml + atendidoHtml + excluirPanel + (isAdmin ? '<div style="margin-top: 20px; padding: 16px; background: var(--black-secondary); border-radius: 8px;"><div style="font-size: 13px; font-weight: 700; margin-bottom: 12px; color: var(--gold-primary);">Ações do Técnico</div><div style="display: flex; gap: 12px; flex-wrap: wrap;"><select id="change-status" style="flex: 1; min-width: 150px; padding: 8px; background: var(--black-tertiary); border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-primary);"><option value="">Alterar Status...</option>' + Object.keys(STATUS_CHAMADO).map(function(s) { return '<option value="' + s + '"' + (ticket.status === s ? ' selected' : '') + '>' + escHtml(STATUS_CHAMADO[s].label) + '</option>'; }).join('') + '</select><button class="btn btn-primary btn-sm" onclick="alterarStatusChamado(\'' + ticket.id + '\')">Aplicar</button></div></div>' : '') + tecnicoPanel + '<div style="margin-top: 20px;"><div style="font-size: 13px; font-weight: 700; margin-bottom: 12px; color: var(--gold-primary);">Comentários (' + ticketComments.length + ')</div><div style="max-height: 300px; overflow-y: auto;">' + (ticketComments.length === 0 ? '<div style="text-align: center; padding: 20px; color: var(--text-muted);">Nenhum comentário ainda</div>' : ticketComments.map(function(comment) { return '<div class="comment-item' + (comment.is_internal ? ' internal' : '') + '"><div class="comment-header"><span class="comment-author">' + escHtml(comment.author_name) + '</span><span>' + new Date(comment.created_at).toLocaleString('pt-BR') + '</span></div><div class="comment-body">' + escHtml(comment.body) + (comment.is_internal ? '<span class="comment-internal-badge">Interno</span>' : '') + '</div></div>'; }).join('')) + '</div><div style="margin-top: 16px; padding: 16px; background: var(--black-secondary); border-radius: 8px;"><div style="font-size: 12px; font-weight: 700; margin-bottom: 8px;">Adicionar Comentário</div><textarea id="novo-comentario" placeholder="Digite seu comentário..." style="width: 100%; min-height: 80px; padding: 10px; background: var(--black-tertiary); border: 1px solid var(--border-subtle); border-radius: 6px; color: var(--text-primary); resize: vertical; font-family: \'Inter\', sans-serif;"></textarea>' + (isAdmin ? '<div style="margin-top: 8px;"><label style="display: flex; align-items: center; gap: 8px; font-size: 12px; cursor: pointer;"><input type="checkbox" id="comentario-interno"><span>Comentário interno (não visível para o usuário)</span></label></div>' : '') + '<button class="btn btn-primary btn-sm" style="margin-top: 12px;" onclick="adicionarComentario(\'' + ticket.id + '\')">Enviar Comentário</button></div></div>';
 document.getElementById('modal-chamado-detalhes').classList.add('active');
 }
 function alterarStatusChamado(ticketId) {
@@ -5085,7 +5019,7 @@ acoes = '<div style="margin-top: 12px; display: flex; gap: 8px;" onclick="event.
 '<button class="btn btn-danger-outline btn-sm" onclick="excluirArtigoKB(\'' + article.id + '\')"><span aria-hidden="true">🗑️</span> Excluir</button>' +
 '</div>';
 }
-return '<div class="article-card" role="button" tabindex="0" onclick="verArtigo(\'' + article.id + '\')" onkeydown="onCardKeydown(event)"><div class="article-title">' + article.title + '</div><div class="article-excerpt">' + article.content.substring(0, 150) + '...</div><div class="article-tags">' + article.tags.map(function(tag) { return '<span class="tag">' + tag + '</span>'; }).join('') + '</div><div style="margin-top: 12px; font-size: 11px; color: var(--text-muted);">👁️ ' + article.views + ' visualizações</div>' + acoes + '</div>';
+return '<div class="article-card" role="button" tabindex="0" onclick="verArtigo(\'' + article.id + '\')" onkeydown="onCardKeydown(event)"><div class="article-title">' + escHtml(article.title) + '</div><div class="article-excerpt">' + escHtml(article.content.substring(0, 150)) + '...</div><div class="article-tags">' + article.tags.map(function(tag) { return '<span class="tag">' + escHtml(tag) + '</span>'; }).join('') + '</div><div style="margin-top: 12px; font-size: 11px; color: var(--text-muted);">👁️ ' + article.views + ' visualizações</div>' + acoes + '</div>';
 }).join('');
 }
 function filtrarArtigos() { renderBaseConhecimento(); }
@@ -5098,7 +5032,7 @@ localStorage.setItem(SK.articles, JSON.stringify(articles));
 const podeEditar = currentUser && (currentUser.role === 'admin' || currentUser.role === 'tecnico');
 const acoes = podeEditar ? '<div class="modal-actions" style="margin-top: 20px;"><button class="btn btn-outline" onclick="fecharModal(\'modal-artigo-detalhes\'); abrirModalEditarArtigo(\'' + article.id + '\')"><span aria-hidden="true">✏️</span> Editar Artigo</button><button class="btn btn-danger-outline" onclick="excluirArtigoKB(\'' + article.id + '\')"><span aria-hidden="true">🗑️</span> Excluir Artigo</button></div>' : '';
 const content = document.getElementById('artigo-detalhes-content');
-content.innerHTML = '<div class="modal-title">' + article.title + '</div><div style="margin: 16px 0; padding: 20px; background: var(--black-secondary); border-radius: 8px; line-height: 1.6;">' + article.content.replace(/\n/g, '<br>') + '</div><div class="article-tags" style="margin-top: 16px;">' + article.tags.map(function(tag) { return '<span class="tag">' + tag + '</span>'; }).join('') + '</div>' + acoes;
+content.innerHTML = '<div class="modal-title">' + escHtml(article.title) + '</div><div style="margin: 16px 0; padding: 20px; background: var(--black-secondary); border-radius: 8px; line-height: 1.6;">' + escHtml(article.content).replace(/\n/g, '<br>') + '</div><div class="article-tags" style="margin-top: 16px;">' + article.tags.map(function(tag) { return '<span class="tag">' + escHtml(tag) + '</span>'; }).join('') + '</div>' + acoes;
 document.getElementById('modal-artigo-detalhes').classList.add('active');
 }
 let artigoParaEditar = null;
@@ -5270,7 +5204,7 @@ if (ticketsFiltrados.length === 0) { container.innerHTML = '<div style="text-ali
 container.innerHTML = ticketsFiltrados.map(function(ticket) {
 const prioridade = PRIORIDADES_CHAMADO[ticket.priority];
 const status = STATUS_CHAMADO[ticket.status];
-return '<div class="ticket-card" role="button" tabindex="0" onclick="verDetalhesChamado(\'' + ticket.id + '\')" onkeydown="onCardKeydown(event)"><div class="ticket-header"><div><div class="ticket-id">' + ticket.id + '</div><div class="ticket-subject">' + ticket.subject + '</div><div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Solicitante: ' + ticket.requester_name + '</div></div><div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;"><span class="badge ' + status.class + '">' + status.label + '</span><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + prioridade.label + '</span></div></div><div class="ticket-meta"><div class="ticket-meta-item">📅 ' + new Date(ticket.created_at).toLocaleString('pt-BR') + '</div>' + getSlaIndicator(ticket) + '</div></div>';
+return '<div class="ticket-card" role="button" tabindex="0" onclick="verDetalhesChamado(\'' + ticket.id + '\')" onkeydown="onCardKeydown(event)"><div class="ticket-header"><div><div class="ticket-id">' + ticket.id + '</div><div class="ticket-subject">' + escHtml(ticket.subject) + '</div><div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Solicitante: ' + escHtml(ticket.requester_name) + '</div></div><div style="display: flex; flex-direction: column; gap: 6px; align-items: flex-end;"><span class="badge ' + status.class + '">' + escHtml(status.label) + '</span><span class="badge" style="background: rgba(255, 206, 5, 0.1); color: var(--gold-primary); border: 1px solid var(--border-gold);">' + escHtml(prioridade.label) + '</span></div></div><div class="ticket-meta"><div class="ticket-meta-item">📅 ' + new Date(ticket.created_at).toLocaleString('pt-BR') + '</div>' + getSlaIndicator(ticket) + '</div></div>';
 }).join('');
 }
 function filtrarChamadosAdmin(filter) { filtroChamadosAdmin = filter; renderFilaChamados(); }
@@ -5314,8 +5248,8 @@ if (trash.length === 0) { container.innerHTML = '<div style="text-align: center;
 container.innerHTML = trash.map(function(t) {
 const diasRestantes = diasRestantesLixeira(t.deleted_at);
 const diasTexto = diasRestantes > 0 ? diasRestantes + ' dia(s) até a exclusão definitiva' : 'Expira na próxima limpeza automática';
-const motivoHtml = t.deleted_reason ? '<div style="margin-top: 10px; padding: 10px 12px; background: rgba(220, 38, 38, 0.06); border: 1px solid rgba(220, 38, 38, 0.2); border-radius: 6px; font-size: 12.5px;"><strong style="color: #dc2626;">Motivo da exclusão:</strong> ' + t.deleted_reason + '</div>' : '';
-return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + t.id + '</div><div class="ticket-subject">' + t.subject + '</div><div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Solicitante: ' + t.requester_name + '</div></div></div><div class="ticket-meta"><div class="ticket-meta-item">🗑️ Excluído por: ' + t.deleted_by + ' (' + roleLabel(t.deleted_by_role) + ')</div><div class="ticket-meta-item">📅 Excluído em: ' + new Date(t.deleted_at).toLocaleString('pt-BR') + '</div><div class="ticket-meta-item">⏳ ' + diasTexto + '</div></div>' + motivoHtml + '<div class="btn-group" style="margin-top: 12px; justify-content: flex-start;"><button class="btn btn-success-outline btn-sm" onclick="restaurarChamado(\'' + t.id + '\')">↩️ Restaurar</button> <button class="btn btn-danger-outline btn-sm" onclick="excluirChamadoDefinitivo(\'' + t.id + '\')"><span aria-hidden="true">🗑️</span> Excluir Definitivamente</button></div></div>';
+const motivoHtml = t.deleted_reason ? '<div style="margin-top: 10px; padding: 10px 12px; background: rgba(220, 38, 38, 0.06); border: 1px solid rgba(220, 38, 38, 0.2); border-radius: 6px; font-size: 12.5px;"><strong style="color: #dc2626;">Motivo da exclusão:</strong> ' + escHtml(t.deleted_reason) + '</div>' : '';
+return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + t.id + '</div><div class="ticket-subject">' + escHtml(t.subject) + '</div><div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Solicitante: ' + escHtml(t.requester_name) + '</div></div></div><div class="ticket-meta"><div class="ticket-meta-item">🗑️ Excluído por: ' + escHtml(t.deleted_by) + ' (' + roleLabel(t.deleted_by_role) + ')</div><div class="ticket-meta-item">📅 Excluído em: ' + new Date(t.deleted_at).toLocaleString('pt-BR') + '</div><div class="ticket-meta-item">⏳ ' + diasTexto + '</div></div>' + motivoHtml + '<div class="btn-group" style="margin-top: 12px; justify-content: flex-start;"><button class="btn btn-success-outline btn-sm" onclick="restaurarChamado(\'' + t.id + '\')">↩️ Restaurar</button> <button class="btn btn-danger-outline btn-sm" onclick="excluirChamadoDefinitivo(\'' + t.id + '\')"><span aria-hidden="true">🗑️</span> Excluir Definitivamente</button></div></div>';
 }).join('');
 }
 function restaurarChamado(ticketId) {
@@ -5378,7 +5312,7 @@ montarOpcoesAtivoHistorico(assets);
 if (valorAtualAtivo) selectAtivo.value = valorAtualAtivo;
 const selectFiltro = document.getElementById('hist-filtro-ativo');
 const valorAtualFiltro = selectFiltro.value;
-selectFiltro.innerHTML = '<option value="todos">Todos</option>' + assets.map(function(a) { return '<option value="' + a.uid + '">' + a.uid + ' - ' + a.brand + ' ' + a.model + '</option>'; }).join('');
+selectFiltro.innerHTML = '<option value="todos">Todos</option>' + assets.map(function(a) { return '<option value="' + escHtml(a.uid) + '">' + escHtml(a.uid) + ' - ' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</option>'; }).join('');
 if (valorAtualFiltro) selectFiltro.value = valorAtualFiltro;
 
 popularDatalistColaboradores();
@@ -5404,7 +5338,7 @@ return encontrados;
 function montarOpcoesAtivoHistorico(assets) {
 const selectAtivo = document.getElementById('hist-ativo');
 const dica = document.getElementById('hist-ativo-dica');
-const opt = function(a) { return '<option value="' + a.uid + '">' + a.uid + ' - ' + a.brand + ' ' + a.model + '</option>'; };
+const opt = function(a) { return '<option value="' + escHtml(a.uid) + '">' + escHtml(a.uid) + ' - ' + escHtml(a.brand) + ' ' + escHtml(a.model) + '</option>'; };
 const colabs = colaboradoresSelecionadosHistorico();
 let html = '<option value="">Selecione...</option>';
 if (colabs.length) {
@@ -5416,7 +5350,7 @@ const doColab = assets.filter(function(a) { return ativas.some(function(al) { re
 if (doColab.length) {
 doColab.forEach(function(a) { jaListados[a.uid] = true; });
 totalVinculados += doColab.length;
-html += '<optgroup label="Alocados a ' + emp.name + '">' + doColab.map(opt).join('') + '</optgroup>';
+html += '<optgroup label="Alocados a ' + escHtml(emp.name) + '">' + doColab.map(opt).join('') + '</optgroup>';
 }
 });
 const demais = assets.filter(function(a) { return !jaListados[a.uid]; });
@@ -5443,7 +5377,7 @@ function popularDatalistColaboradores() {
 const employees = getData(SK.employees).filter(function(e) { return e.status === 'active'; });
 const datalist = document.getElementById('datalist-colaboradores');
 if (datalist) {
-datalist.innerHTML = employees.map(function(e) { return '<option value="' + e.name + '">'; }).join('');
+datalist.innerHTML = employees.map(function(e) { return '<option value="' + escHtml(e.name) + '">'; }).join('');
 }
 }
 
@@ -5642,14 +5576,14 @@ const employees = getData(SK.employees).filter(function(e) { return e.status ===
 const selectColab = document.getElementById('f-hist-colab');
 if (!selectColab) return;
 const valorAtual = selectColab.value;
-selectColab.innerHTML = '<option value="todos">Todos</option>' + employees.map(function(e) { return '<option value="' + e.id + '">' + e.name + '</option>'; }).join('');
+selectColab.innerHTML = '<option value="todos">Todos</option>' + employees.map(function(e) { return '<option value="' + e.id + '">' + escHtml(e.name) + '</option>'; }).join('');
 if (valorAtual) selectColab.value = valorAtual;
 // Atualizar filtro de tipo de dispositivo com todos os tipos de ativo
 const tipos = getTiposAtivo();
 const selectTipo = document.getElementById('f-hist-tipo-dispositivo');
 if (selectTipo) {
 const valorAtualTipo = selectTipo.value;
-selectTipo.innerHTML = '<option value="todos">Todos</option>' + tipos.map(function(t) { return '<option value="' + t.codigo + '">' + t.nome + '</option>'; }).join('');
+selectTipo.innerHTML = '<option value="todos">Todos</option>' + tipos.map(function(t) { return '<option value="' + escHtml(t.codigo) + '">' + escHtml(t.nome) + '</option>'; }).join('');
 if (valorAtualTipo) selectTipo.value = valorAtualTipo;
 }
 }
@@ -5708,17 +5642,17 @@ acoes = '<div class="btn-group" style="margin-top: 12px; justify-content: flex-s
 }
 const fotosArr = (h.fotos && h.fotos.length) ? h.fotos : (h.foto ? [h.foto] : []);
 const fotoHtml = fotosArr.length ? '<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">' + fotosArr.map(function(f) {
-return '<div style="width: 100px; height: 100px; border-radius: 8px; overflow: hidden; cursor: zoom-in;" role="button" tabindex="0" aria-label="Ampliar foto do equipamento" onclick="abrirFotoHistoricoLightbox(this)" onkeydown="onCardKeydown(event)"><img src="' + f + '" alt="Foto do equipamento" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>';
+return '<div style="width: 100px; height: 100px; border-radius: 8px; overflow: hidden; cursor: zoom-in;" role="button" tabindex="0" aria-label="Ampliar foto do equipamento" onclick="abrirFotoHistoricoLightbox(this)" onkeydown="onCardKeydown(event)"><img src="' + escUrl(f) + '" alt="Foto do equipamento" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>';
 }).join('') + '</div>' : '';
-const usuarioAnteriorHtml = '<span style="background: rgba(245, 197, 24, 0.15); color: var(--text-primary); padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid rgba(245, 197, 24, 0.45);">' + h.usuario_anterior + '</span>';
-return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '</div><div class="ticket-subject" style="font-size: 13px;">' + tipoLabels[h.tipo] + origemBadgeFinal + '</div></div>' + condicaoBadge + '</div><div style="font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--text-primary); white-space: pre-wrap;">' + h.parecer + '</div><div class="ticket-meta"><div class="ticket-meta-item">👤 Usuário anterior: ' + usuarioAnteriorHtml + (h.usuario_novo ? ' → Novo usuário: ' + h.usuario_novo : '') + '</div><div class="ticket-meta-item">✍️ Registrado por: ' + h.autor + (h.autor_role === 'sistema' ? '' : ' (' + roleLabel(h.autor_role) + ')') + '</div><div class="ticket-meta-item">📅 ' + new Date(h.created_at).toLocaleString('pt-BR') + '</div></div>' + fotoHtml + acoes + '</div>';
+const usuarioAnteriorHtml = '<span style="background: rgba(245, 197, 24, 0.15); color: var(--text-primary); padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid rgba(245, 197, 24, 0.45);">' + escHtml(h.usuario_anterior) + '</span>';
+return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + escHtml(h.asset_uid) + (h.asset_desc ? ' — ' + escHtml(h.asset_desc) : '') + '</div><div class="ticket-subject" style="font-size: 13px;">' + tipoLabels[h.tipo] + origemBadgeFinal + '</div></div>' + condicaoBadge + '</div><div style="font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--text-primary); white-space: pre-wrap;">' + escHtml(h.parecer) + '</div><div class="ticket-meta"><div class="ticket-meta-item">👤 Usuário anterior: ' + usuarioAnteriorHtml + (h.usuario_novo ? ' → Novo usuário: ' + escHtml(h.usuario_novo) : '') + '</div><div class="ticket-meta-item">✍️ Registrado por: ' + escHtml(h.autor) + (h.autor_role === 'sistema' ? '' : ' (' + roleLabel(h.autor_role) + ')') + '</div><div class="ticket-meta-item">📅 ' + new Date(h.created_at).toLocaleString('pt-BR') + '</div></div>' + fotoHtml + acoes + '</div>';
 }).join('');
 }
 function abrirFotoHistoricoLightbox(el) {
 const src = el.querySelector('img').src;
 const overlay = document.createElement('div');
 overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 9999; display: flex; align-items: center; justify-content: center; cursor: zoom-out; padding: 24px;';
-overlay.innerHTML = '<img src="' + src + '" alt="Foto ampliada" style="max-width: 90vw; max-height: 90vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.5);">';
+overlay.innerHTML = '<img src="' + escUrl(src) + '" alt="Foto ampliada" style="max-width: 90vw; max-height: 90vh; border-radius: 8px; box-shadow: 0 10px 40px rgba(0,0,0,0.5);">';
 overlay.onclick = function() { overlay.remove(); };
 document.body.appendChild(overlay);
 }
@@ -5973,7 +5907,7 @@ const employees = getData(SK.employees).filter(function(e) { return e.status ===
 const select = document.getElementById('chk-colaborador');
 select.innerHTML = '<option value="">Selecione o colaborador...</option>' +
 employees.map(function(e) {
-return '<option value="' + e.id + '" data-setor="' + e.depto + '" data-name="' + e.name.replace(/"/g, '&quot;') + '">' + e.name + ' (' + e.email + ')' + '</option>';
+return '<option value="' + e.id + '" data-setor="' + escHtml(e.depto) + '" data-name="' + e.name.replace(/"/g, '&quot;') + '">' + escHtml(e.name) + ' (' + escHtml(e.email) + ')' + '</option>';
 }).join('');
 document.getElementById('chk-assColab').value = '';
 document.getElementById('chk-assQualidade').value = CHECKLIST_ASSINATURA_FIXA.qualidade;
@@ -6124,9 +6058,9 @@ container.innerHTML = pendencias.map(function(p) {
 const item = p.data;
 return '<div class="pendencia-card">' +
 '<div class="pendencia-card-info">' +
-'<div class="pendencia-card-title">Checklist — ' + item.colaborador + ' (' + item.setor + ')</div>' +
+'<div class="pendencia-card-title">Checklist — ' + escHtml(item.colaborador) + ' (' + escHtml(item.setor) + ')</div>' +
 '<div class="pendencia-card-meta">' + item.semestre + '° Semestre/' + new Date(item.data + 'T12:00:00').getFullYear() + ' · Criado em ' + new Date(item.created_at).toLocaleString('pt-BR') + '</div>' +
-'<span class="pendencia-card-role">Aguardando sua ciência como: ' + p.papel.label + '</span>' +
+'<span class="pendencia-card-role">Aguardando sua ciência como: ' + escHtml(p.papel.label) + '</span>' +
 '</div>' +
 '<button class="btn btn-primary btn-sm" onclick="abrirPreviewChecklist(\'' + p.ano + '\', \'' + p.semestre + '\', ' + p.idx + ', \'' + p.papel.campo + '\', \'' + p.papel.campoEm + '\', \'' + p.papel.label.replace(/'/g, "\\'") + '\')">Confirmar Ciência</button>' +
 '</div>';
@@ -6147,8 +6081,8 @@ const secoes = [
 { titulo: 'Segurança', itens: ['PC Bloqueado', 'Celular guardado', 'Carregadores ok'], marcados: item.seguranca || [] },
 { titulo: 'Registro — TI', itens: ['Inspecionado', 'Ocorrências registradas', 'Colaborador orientado'], marcados: item.registro || [] }
 ];
-let html = '<div class="modal-title">Checklist — ' + item.colaborador + '</div>';
-html += '<div class="modal-subtitle">' + item.setor + ' • ' + dataFmt + ' • ' + item.semestre + '° Semestre • Você confirmará como: <strong>' + labelPapel + '</strong></div>';
+let html = '<div class="modal-title">Checklist — ' + escHtml(item.colaborador) + '</div>';
+html += '<div class="modal-subtitle">' + escHtml(item.setor) + ' • ' + dataFmt + ' • ' + item.semestre + '° Semestre • Você confirmará como: <strong>' + labelPapel + '</strong></div>';
 html += '<div class="checklist-preview-scroll" id="checklist-preview-scroll">';
 secoes.forEach(function(sec) {
 html += '<div class="preview-section-title">' + sec.titulo + '</div>';
@@ -6162,7 +6096,7 @@ html += '<div class="preview-item-row"><span class="preview-item-status ' + stat
 });
 if (item.obs) {
 html += '<div class="preview-section-title">Observações</div>';
-html += '<div class="preview-item-row" style="display:block;">' + item.obs + '</div>';
+html += '<div class="preview-item-row" style="display:block;">' + escHtml(item.obs) + '</div>';
 }
 html += '<div style="height:4px;"></div>';
 html += '</div>';
@@ -6256,10 +6190,10 @@ const dataFmt = new Date(chk.data + 'T12:00:00').toLocaleDateString('pt-BR');
 html += '<div class="checklist-item-card">';
 html += '<div class="checklist-item-header">';
 html += '<div>';
-html += '<div class="checklist-item-title">' + chk.colaborador + ' - ' + chk.setor + ' <span class="checklist-status-badge ' + (checklistEstaCompleto(chk) ? 'completo' : 'pendente') + '">' + (checklistEstaCompleto(chk) ? 'Completo' : 'Pendente') + '</span></div>';
+html += '<div class="checklist-item-title">' + escHtml(chk.colaborador) + ' - ' + escHtml(chk.setor) + ' <span class="checklist-status-badge ' + (checklistEstaCompleto(chk) ? 'completo' : 'pendente') + '">' + (checklistEstaCompleto(chk) ? 'Completo' : 'Pendente') + '</span></div>';
 html += '<div class="checklist-item-meta">';
 html += '<div class="ticket-meta-item">📅 ' + dataFmt + '</div>';
-html += '<div class="ticket-meta-item">👤 Por: ' + chk.created_by + '</div>';
+html += '<div class="ticket-meta-item">👤 Por: ' + escHtml(chk.created_by) + '</div>';
 html += '</div>';
 html += '</div>';
 html += '<div class="checklist-item-actions">';
@@ -6273,7 +6207,7 @@ const conformidade = calcularConformidadeChecklist(chk);
 const corConformidade = conformidade.percentual === 100 ? '#059669' : (conformidade.percentual >= 60 ? '#b45309' : '#dc2626');
 html += '<div style="font-size: 12px; color: var(--text-secondary); margin-top: 8px;">' + conformidade.checados + '/' + conformidade.total + ' itens conformes — <strong style="color: ' + corConformidade + ';">' + conformidade.percentual + '% de conformidade</strong></div>';
 if (chk.obs) {
-html += '<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px; font-style: italic;">📝 ' + chk.obs.substring(0, 100) + (chk.obs.length > 100 ? '...' : '') + '</div>';
+html += '<div style="font-size: 12px; color: var(--text-muted); margin-top: 4px; font-style: italic;">📝 ' + escHtml(chk.obs.substring(0, 100)) + (chk.obs.length > 100 ? '...' : '') + '</div>';
 }
 html += '</div>';
 });
@@ -6318,8 +6252,8 @@ const secoes = [
 ];
 const conformidade = calcularConformidadeChecklist(checklist);
 const corConformidade = conformidade.percentual === 100 ? '#059669' : (conformidade.percentual >= 60 ? '#b45309' : '#dc2626');
-let html = '<div class="modal-title">Checklist: ' + checklist.colaborador + ' <span class="checklist-status-badge ' + (checklistEstaCompleto(checklist) ? 'completo' : 'pendente') + '">' + (checklistEstaCompleto(checklist) ? 'Completo' : 'Pendente') + '</span></div>';
-html += '<div class="modal-subtitle">' + checklist.setor + ' • ' + dataFmt + ' • ' + checklist.semestre + '° Semestre</div>';
+let html = '<div class="modal-title">Checklist: ' + escHtml(checklist.colaborador) + ' <span class="checklist-status-badge ' + (checklistEstaCompleto(checklist) ? 'completo' : 'pendente') + '">' + (checklistEstaCompleto(checklist) ? 'Completo' : 'Pendente') + '</span></div>';
+html += '<div class="modal-subtitle">' + escHtml(checklist.setor) + ' • ' + dataFmt + ' • ' + checklist.semestre + '° Semestre</div>';
 html += '<div style="margin: 8px 0 16px; padding: 10px 16px; background: var(--black-secondary); border-radius: 8px; font-size: 13px; display: flex; justify-content: space-between; align-items: center;"><span>Conformidade do checklist</span><strong style="color: ' + corConformidade + '; font-size: 15px;">' + conformidade.checados + '/' + conformidade.total + ' (' + conformidade.percentual + '%)</strong></div>';
 html += '<div style="margin: 20px 0;">';
 secoes.forEach(function(sec) {
@@ -6342,16 +6276,16 @@ html += '</div>';
 if (checklist.obs) {
 html += '<div style="margin: 16px 0; padding: 16px; background: var(--black-secondary); border-radius: 8px;">';
 html += '<div style="font-weight: 700; margin-bottom: 8px; color: var(--gold-primary);">Observações:</div>';
-html += '<div style="font-size: 13px; line-height: 1.6;">' + checklist.obs + '</div>';
+html += '<div style="font-size: 13px; line-height: 1.6;">' + escHtml(checklist.obs) + '</div>';
 html += '</div>';
 }
 html += '<div style="margin-top: 20px; padding: 16px; background: var(--black-secondary); border-radius: 8px;">';
 html += '<div style="font-weight: 700; margin-bottom: 12px; color: var(--gold-primary);">Assinaturas:</div>';
 html += '<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">';
 const cienteTag = function(ok, em) { return ok ? '<span style="color: #10b981; font-size: 10.5px; font-weight: 700;">✓ Ciente em ' + (em ? new Date(em).toLocaleString('pt-BR') : '—') + '</span>' : '<span style="color: var(--text-muted); font-size: 10.5px;">— Aguardando ciência</span>'; };
-html += '<div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Colaborador</div><div style="font-size: 13px;">' + (checklist.assColab || '—') + '</div><div style="margin-top: 4px;">' + cienteTag(checklist.cienteColab, checklist.cienteColabEm) + '</div></div>';
-html += '<div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Gestão TI/Marketing</div><div style="font-size: 13px;">' + (checklist.assQualidade || '—') + '</div><div style="margin-top: 4px;">' + cienteTag(checklist.cienteQualidade, checklist.cienteQualidadeEm) + '</div></div>';
-html += '<div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">TI — Fernanda</div><div style="font-size: 13px;">' + (checklist.assTI || '—') + '</div><div style="margin-top: 4px;">' + cienteTag(checklist.cienteTI, checklist.cienteTIEm) + '</div></div>';
+html += '<div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Colaborador</div><div style="font-size: 13px;">' + (escHtml(checklist.assColab || '—')) + '</div><div style="margin-top: 4px;">' + cienteTag(checklist.cienteColab, checklist.cienteColabEm) + '</div></div>';
+html += '<div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Gestão TI/Marketing</div><div style="font-size: 13px;">' + (escHtml(checklist.assQualidade || '—')) + '</div><div style="margin-top: 4px;">' + cienteTag(checklist.cienteQualidade, checklist.cienteQualidadeEm) + '</div></div>';
+html += '<div><div style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">TI — Fernanda</div><div style="font-size: 13px;">' + (escHtml(checklist.assTI || '—')) + '</div><div style="margin-top: 4px;">' + cienteTag(checklist.cienteTI, checklist.cienteTIEm) + '</div></div>';
 html += '</div>';
 html += '</div>';
 document.getElementById('checklist-detalhes-content').innerHTML = html;
@@ -6489,7 +6423,7 @@ container.innerHTML = list.map(function(n) {
 const icon = n.level === 'danger' ? '🔴' : (n.level === 'warning' ? '🟡' : '🔔');
 return '<div class="notif-item level-' + n.level + (n.read ? '' : ' unread') + '" role="button" tabindex="0" aria-label="' + (n.title || 'Notificação').replace(/"/g, '&quot;') + '" onclick="abrirNotificacao(\'' + n.id + '\')" onkeydown="onCardKeydown(event)">' +
 '<div class="notif-icon" aria-hidden="true">' + icon + '</div>' +
-'<div class="notif-body"><div class="notif-title">' + n.title + '</div><div class="notif-msg">' + n.message + '</div><div class="notif-time">' + formatarTempoRelativo(n.created_at) + '</div></div>' +
+'<div class="notif-body"><div class="notif-title">' + escHtml(n.title) + '</div><div class="notif-msg">' + escHtml(n.message) + '</div><div class="notif-time">' + formatarTempoRelativo(n.created_at) + '</div></div>' +
 (n.read ? '' : '<div class="notif-dot"></div>') +
 '</div>';
 }).join('');
@@ -6622,7 +6556,7 @@ const queue = getData(SK.emailQueue);
 if (queue.length === 0) { container.innerHTML = '<div style="text-align: center; padding: 40px; color: var(--text-muted);">Nenhum e-mail na fila</div>'; return; }
 container.innerHTML = queue.map(function(e) {
 const bodySafe = String(e.body).replace(/</g, '&lt;').replace(/>/g, '&gt;');
-return '<div class="email-log-item"><div class="email-log-top"><span class="email-log-to">Para: ' + e.to + '</span><span class="email-log-meta">' + new Date(e.created_at).toLocaleString('pt-BR') + ' — ' + e.status + '</span></div><div class="email-log-subject">' + e.subject + '</div><button class="email-log-toggle" onclick="this.nextElementSibling.classList.toggle(\'show\')">Ver corpo do e-mail</button><div class="email-log-body">' + bodySafe + '</div></div>';
+return '<div class="email-log-item"><div class="email-log-top"><span class="email-log-to">Para: ' + escHtml(e.to) + '</span><span class="email-log-meta">' + new Date(e.created_at).toLocaleString('pt-BR') + ' — ' + e.status + '</span></div><div class="email-log-subject">' + escHtml(e.subject) + '</div><button class="email-log-toggle" onclick="this.nextElementSibling.classList.toggle(\'show\')">Ver corpo do e-mail</button><div class="email-log-body">' + bodySafe + '</div></div>';
 }).join('');
 }
 function showLogTab(tab, btn) {
@@ -6656,8 +6590,8 @@ if (!preview) return;
 if (chamadoAnexos.length === 0) { preview.style.display = 'none'; preview.innerHTML = ''; return; }
 preview.style.display = 'grid';
 preview.innerHTML = chamadoAnexos.map(function(a, i) {
-const conteudo = a.isImage ? '<img src="' + a.dataUrl + '" alt="' + a.name + '">' : '<div class="file-generic">📄</div>';
-return '<div class="upload-multi-item">' + conteudo + '<div class="file-name">' + a.name + '</div><button type="button" class="upload-multi-remove" onclick="removerAnexo(' + i + ')" title="Remover">&times;</button></div>';
+const conteudo = a.isImage ? '<img src="' + escUrl(a.dataUrl) + '" alt="' + escHtml(a.name) + '">' : '<div class="file-generic">📄</div>';
+return '<div class="upload-multi-item">' + conteudo + '<div class="file-name">' + escHtml(a.name) + '</div><button type="button" class="upload-multi-remove" onclick="removerAnexo(' + i + ')" title="Remover">&times;</button></div>';
 }).join('');
 }
 function removerAnexo(index) {
@@ -6739,7 +6673,7 @@ return { bg: 'rgba(16, 185, 129, 0.15)', border: 'rgba(16, 185, 129, 0.35)', tex
 }
 container.innerHTML = entries.map(function(e) {
 const cor = corPara(e.count);
-return '<div class="heatmap-cell" style="background:' + cor.bg + '; border-color:' + cor.border + ';"><div class="hc-depto" style="color:' + cor.text + ';">' + e.depto + '</div><div class="hc-count" style="color:' + cor.text + ';">' + e.count + '</div><div class="hc-label">chamado(s) em aberto</div></div>';
+return '<div class="heatmap-cell" style="background:' + cor.bg + '; border-color:' + cor.border + ';"><div class="hc-depto" style="color:' + cor.text + ';">' + escHtml(e.depto) + '</div><div class="hc-count" style="color:' + cor.text + ';">' + e.count + '</div><div class="hc-label">chamado(s) em aberto</div></div>';
 }).join('') + '<div class="heatmap-legend" style="grid-column: 1 / -1;"><span><span class="heatmap-legend-swatch" style="background:#10b981;"></span>Baixo volume</span><span><span class="heatmap-legend-swatch" style="background:#f59e0b;"></span>Volume moderado</span><span><span class="heatmap-legend-swatch" style="background:#dc2626;"></span>Volume crítico</span></div>';
 }
 </script>
