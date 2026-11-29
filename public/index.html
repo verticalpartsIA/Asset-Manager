@@ -1967,7 +1967,7 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="modal">
 <button class="modal-close" onclick="fecharModal(&#39;modal-excluir-ativo&#39;)" aria-label="Fechar">×</button>
 <div class="modal-title">Excluir Ativo Definitivamente</div>
-<div class="modal-subtitle">Esta ação remove o ativo permanentemente do sistema e libera o UID para reutilização em um novo cadastro. Não pode ser desfeita.</div>
+<div class="modal-subtitle">Esta ação remove o ativo permanentemente do sistema. O histórico e os chamados dele são mantidos, e o número do UID não será reutilizado. Não pode ser desfeita.</div>
 <div class="form-field" style="margin-bottom: 16px;">
 <label>Ativo <span class="required-mark">*</span></label>
 <input type="text" id="excluir-ativo-uid" readonly="" style="opacity: 0.7;">
@@ -3419,16 +3419,16 @@ if (!assetParaExcluir) return;
 const assets = getData(SK.assets);
 const asset = assets.find(function(a) { return a.id === assetParaExcluir; });
 if (!asset) return;
-// Remove todo registro vinculado ao UID (alocações, histórico, chamados).
-// Comportamento herdado do PR #42, do tempo em que o número era reaproveitado;
-// o UID não é mais reutilizado, então manter ou arquivar esses registros é
-// decisão pendente do Gelson (ver issue de auditoria do ativo).
+// O histórico e os chamados do ativo são MANTIDOS (decisão do Gelson, 28/11/2026).
+// Antes de apagar as alocações do ativo (o banco as remove junto com ele, por
+// ON DELETE CASCADE), os eventos delas que só existiam calculados na tela
+// passam para o Histórico, junto com o registro da exclusão.
+const validacaoExclusao = window.MovDomain.validarExclusaoDefinitiva(asset, getData(SK.allocations));
+if (!validacaoExclusao.ok) { showToast(validacaoExclusao.erro); return; }
+saveData(SK.assetHistory, getData(SK.assetHistory).concat(window.MovDomain.registrosDeExclusao({ asset: asset, allocations: getData(SK.allocations), employees: getData(SK.employees), responsavel: responsavelAtual() })));
 saveData(SK.allocations, getData(SK.allocations).filter(function(a) { return a.asset_uid !== asset.uid; }));
-saveData(SK.assetHistory, getData(SK.assetHistory).filter(function(h) { return h.asset_uid !== asset.uid; }));
-saveData(SK.tickets, getData(SK.tickets).filter(function(t) { return t.asset_uid !== asset.uid; }));
-saveData(SK.ticketsTrash, getData(SK.ticketsTrash).filter(function(t) { return t.asset_uid !== asset.uid; }));
 saveData(SK.assets, assets.filter(function(a) { return a.id !== assetParaExcluir; }));
-addLog('Ativo Excluído', 'Ativo ' + asset.uid + ' (' + asset.brand + ' ' + asset.model + ') foi excluído definitivamente, junto com alocações/histórico/chamados vinculados. O número do UID não será reutilizado.', 'exclusao');
+addLog('Ativo Excluído', 'Ativo ' + asset.uid + ' (' + asset.brand + ' ' + asset.model + ') foi excluído definitivamente. O histórico e os chamados foram mantidos, e o número do UID não será reutilizado.', 'exclusao');
 showToast('Ativo ' + asset.uid + ' excluído definitivamente. O número do UID não será reutilizado.');
 fecharModal('modal-excluir-ativo');
 assetParaExcluir = null;
