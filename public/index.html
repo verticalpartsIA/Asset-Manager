@@ -34,6 +34,8 @@
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
 <!-- CPF e telefone (issue #56), testado em tests/domain/documentos.test.mjs -->
 <script type="module" src="./js/domain/documentos.js?v=20261129a"></script>
+<!-- Visibilidade e deduplicação de notificações (issue #55), testado em tests/domain/notificacoes.test.mjs -->
+<script type="module" src="./js/domain/notificacoes.js?v=20261129a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
 <script type="module" src="./js/domain/chamados.js?v=20261129c"></script>
 <script type="module" src="./js/domain/historicoImport.js?v=20261129c"></script>
@@ -5974,6 +5976,8 @@ level: opts.level || 'info',
 title: opts.title,
 message: opts.message,
 page: opts.page || null,
+item_id: opts.item_id || null,
+status_estoque: opts.status_estoque || null,
 read: false,
 created_at: new Date().toISOString()
 };
@@ -5984,11 +5988,14 @@ renderNotifBadge();
 const dd = document.getElementById('notif-dropdown');
 if (dd && dd.classList.contains('show')) renderNotifList();
 }
+// Notificações de gestão (estoque) só aparecem para Administrador (issue #55).
+// "Marcar todas como lidas" e "Limpar" agem só sobre o que o perfil logado enxerga;
+// o estado "lida" continua compartilhado entre os usuários que veem a mesma notificação.
+function perfilNotificacoes() { return currentUser ? currentUser.role : undefined; }
 function renderNotifBadge() {
 const badge = document.getElementById('notif-badge');
 if (!badge) return;
-const list = getData(SK.notifications);
-const unread = list.filter(function(n) { return !n.read; }).length;
+const unread = window.NotificacoesDomain.contarNaoLidas(getData(SK.notifications), perfilNotificacoes());
 if (unread > 0) { badge.textContent = unread > 99 ? '99+' : String(unread); badge.classList.add('show'); }
 else { badge.classList.remove('show'); }
 }
@@ -6020,7 +6027,7 @@ return 'há ' + d + 'd';
 function renderNotifList() {
 const container = document.getElementById('notif-list');
 if (!container) return;
-const list = getData(SK.notifications);
+const list = window.NotificacoesDomain.notificacoesVisiveis(getData(SK.notifications), perfilNotificacoes());
 if (list.length === 0) { container.innerHTML = '<div class="notif-empty">Nenhuma notificação no momento</div>'; return; }
 container.innerHTML = list.map(function(n) {
 const icon = n.level === 'danger' ? '🔴' : (n.level === 'warning' ? '🟡' : '🔔');
@@ -6048,39 +6055,40 @@ document.getElementById('notif-dropdown').classList.remove('show');
 }
 }
 function marcarTodasNotificacoesLidas() {
-const list = getData(SK.notifications);
-list.forEach(function(n) { n.read = true; });
-saveData(SK.notifications, list);
+saveData(SK.notifications, window.NotificacoesDomain.marcarVisiveisLidas(getData(SK.notifications), perfilNotificacoes()));
 renderNotifBadge();
 renderNotifList();
 }
 function limparNotificacoes() {
-saveData(SK.notifications, []);
+saveData(SK.notifications, window.NotificacoesDomain.removerVisiveis(getData(SK.notifications), perfilNotificacoes()));
 renderNotifBadge();
 renderNotifList();
 }
 
 /* ---------- ALERTAS DE ESTOQUE BAIXO ---------- */
-function checkLowStockAlerts() {
-if (!currentUser || currentUser.role === 'user') return;
-const supplies = getData(SK.supplies);
-supplies.forEach(function(s) {
-const nome = (s.type === 'pelicula' ? 'Película' : 'Tinta') + ' ' + s.model + ' (' + s.specifics + ')';
-if (s.status === 'Esgotado') {
-pushNotification({ dedupKey: 'stock-esgotado-' + s.id, dedupMinutes: 360, type: 'estoque', level: 'danger', title: 'Estoque esgotado', message: nome + ' está esgotada no estoque.', page: 'estoque' });
-} else if (s.status === 'Baixo') {
-pushNotification({ dedupKey: 'stock-baixo-' + s.id, dedupMinutes: 360, type: 'estoque', level: 'warning', title: 'Estoque baixo', message: nome + ' com apenas ' + s.quantity + ' unidade(s) restante(s).', page: 'estoque' });
+// Um alerta por evento (issue #55): a decisão usa a lista compartilhada de notificações,
+// não o localStorage de cada navegador, então não há alerta duplicado entre administradores.
+function publicarAlertaEstoque(item) {
+if (!item || !currentUser || currentUser.role !== 'admin') return;
+const lista = getData(SK.notifications);
+if (item.status !== 'Baixo' && item.status !== 'Esgotado') {
+const restante = window.NotificacoesDomain.removerAlertasResolvidos(lista, item.id);
+if (restante.length !== lista.length) { saveData(SK.notifications, restante); renderNotifBadge(); }
+return;
 }
-});
+if (!window.NotificacoesDomain.devePublicarAlertaEstoque(lista, item.id, item.status)) return;
+const nome = (item.type === 'pelicula' ? 'Película' : 'Tinta') + ' ' + item.model + ' (' + item.specifics + ')';
+const esgotado = item.status === 'Esgotado';
+pushNotification({ type: 'estoque', level: esgotado ? 'danger' : 'warning', title: esgotado ? 'Estoque esgotado' : 'Estoque baixo',
+message: esgotado ? nome + ' está esgotada no estoque.' : nome + ' com apenas ' + item.quantity + ' unidade(s) restante(s).',
+page: 'estoque', item_id: item.id, status_estoque: item.status });
+}
+function checkLowStockAlerts() {
+if (!currentUser || currentUser.role !== 'admin') return;
+getData(SK.supplies).forEach(publicarAlertaEstoque);
 }
 function verificarEstoqueBaixoItem(item, statusAnterior) {
-if (!item) return;
-const nome = (item.type === 'pelicula' ? 'Película' : 'Tinta') + ' ' + item.model + ' (' + item.specifics + ')';
-if (item.status === 'Esgotado') {
-pushNotification({ dedupKey: 'stock-esgotado-' + item.id, dedupMinutes: 360, type: 'estoque', level: 'danger', title: 'Estoque esgotado', message: nome + ' está esgotada no estoque.', page: 'estoque' });
-} else if (item.status === 'Baixo') {
-pushNotification({ dedupKey: 'stock-baixo-' + item.id, dedupMinutes: 360, type: 'estoque', level: 'warning', title: 'Estoque baixo', message: nome + ' com apenas ' + item.quantity + ' unidade(s) restante(s).', page: 'estoque' });
-}
+publicarAlertaEstoque(item);
 }
 
 /* ---------- LEMBRETES DE SLA ---------- */
