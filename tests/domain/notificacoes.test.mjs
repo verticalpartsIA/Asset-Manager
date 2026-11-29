@@ -9,12 +9,13 @@ const estoque = { id: 'N1', type: 'estoque', read: false, item_id: 'S1', status_
 const checklist = { id: 'N2', type: 'checklist', read: false };
 const lista = [estoque, checklist];
 
-test('administrador vê todas as notificações', () => {
+test('administrador e técnico veem todas as notificações', () => {
   assert.equal(notificacoesVisiveis(lista, 'admin').length, 2);
+  assert.equal(notificacoesVisiveis(lista, 'tecnico').length, 2);
 });
 
-test('perfis não-admin não veem notificações de estoque', () => {
-  for (const role of ['tech', 'user', undefined]) {
+test('usuário comum não vê notificações de estoque', () => {
+  for (const role of ['user', undefined]) {
     assert.deepEqual(notificacoesVisiveis(lista, role).map(n => n.id), ['N2']);
   }
 });

@@ -5988,7 +5988,7 @@ renderNotifBadge();
 const dd = document.getElementById('notif-dropdown');
 if (dd && dd.classList.contains('show')) renderNotifList();
 }
-// Notificações de gestão (estoque) só aparecem para Administrador (issue #55).
+// Notificações de gestão (estoque) só aparecem para a equipe: Administrador e Técnico (issue #55, specs/006).
 // "Marcar todas como lidas" e "Limpar" agem só sobre o que o perfil logado enxerga;
 // o estado "lida" continua compartilhado entre os usuários que veem a mesma notificação.
 function perfilNotificacoes() { return currentUser ? currentUser.role : undefined; }
@@ -6069,7 +6069,7 @@ renderNotifList();
 // Um alerta por evento (issue #55): a decisão usa a lista compartilhada de notificações,
 // não o localStorage de cada navegador, então não há alerta duplicado entre administradores.
 function publicarAlertaEstoque(item) {
-if (!item || !currentUser || currentUser.role !== 'admin') return;
+if (!item || !currentUser || currentUser.role === 'user') return;
 const lista = getData(SK.notifications);
 if (item.status !== 'Baixo' && item.status !== 'Esgotado') {
 const restante = window.NotificacoesDomain.removerAlertasResolvidos(lista, item.id);
@@ -6084,7 +6084,7 @@ message: esgotado ? nome + ' está esgotada no estoque.' : nome + ' com apenas '
 page: 'estoque', item_id: item.id, status_estoque: item.status });
 }
 function checkLowStockAlerts() {
-if (!currentUser || currentUser.role !== 'admin') return;
+if (!currentUser || currentUser.role === 'user') return;
 getData(SK.supplies).forEach(publicarAlertaEstoque);
 }
 function verificarEstoqueBaixoItem(item, statusAnterior) {

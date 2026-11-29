@@ -29,8 +29,8 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
   exclusão é lógica: o termo deixa de aparecer nas listas comuns, mas o
   rastro permanece consultável pelo Administrador.
 - [FR03]: Termo já assinado nunca tem a assinatura, o conteúdo assinado ou o
-  comprovante alterados ou apagados. Para um termo assinado só é permitida a
-  exclusão lógica ou a emissão de uma nova versão.
+  comprovante alterados ou apagados, e não pode ser excluído, nem pelo
+  Administrador (Clarificação 4).
 - [FR04]: O Usuário (colaborador) enxerga apenas os termos em que consta
   como responsável, inclusive no PDF e ao abrir um link direto; nunca os de
   outra pessoa.
@@ -40,12 +40,18 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
   responsáveis) nunca são editáveis. Registros editados exibem o selo
   "Editado" com autor e data, e as versões anteriores ficam preservadas.
 - [FR06]: Notificações de gestão (como estoque baixo e esgotado) são
-  entregues somente ao Administrador, no painel e no contador do sino.
+  entregues somente à equipe (Administrador e Técnico), no painel e no
+  contador do sino; o Usuário não as recebe.
 - [FR07]: "Lida", "Marcar todas como lidas" e "Limpar" valem por usuário:
   o que uma pessoa marca ou limpa não altera o que as outras veem.
 - [FR08]: CPF e telefone informados no termo são validados também fora da
   tela: um CPF com dígitos verificadores inválidos ou telefone inexistente é
   recusado com mensagem de erro, mesmo que a tela tenha sido contornada.
+- [FR11]: Registros do Histórico hoje montados na hora (a partir de
+  alocações e chamados) passam a ser guardados como registros reais, para
+  que possam ser editados conforme FR05.
+- [FR12]: Termos e registros de histórico excluídos são mantidos por 5 anos
+  e só o Administrador os consulta; depois disso podem ser eliminados.
 - [FR09]: Nenhum termo, registro de histórico ou notificação existente é
   perdido, alterado de significado ou deixa de aparecer para quem já podia
   vê-lo depois da mudança.
@@ -75,7 +81,7 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
 | Perfil | Termos | Histórico (sistema) | Notificações de gestão |
 | --- | --- | --- | --- |
 | Administrador | Ver, editar, excluir (logicamente), consultar excluídos | Editar parecer/fotos, excluir (logicamente) | Ver, marcar lidas, limpar (por usuário) |
-| Técnico | Sem acesso de edição/exclusão (visibilidade a definir) | Somente leitura | Não recebe (a confirmar) |
+| Técnico | Sem edição/exclusão; leitura como hoje | Somente leitura | Recebe alertas de estoque (ver, marcar lidas, limpar por usuário) |
 | Usuário | Vê apenas os próprios | Vê o histórico dos seus dispositivos | Não recebe notificações de gestão |
 
 ## Fora do Escopo (Out of Scope)
@@ -98,9 +104,11 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
 - Dado que sou Administrador, Quando excluo um termo rascunho informando o
   motivo, Então ele some da lista comum, o motivo, autor e data ficam no Log
   e no Histórico, e continua consultável em "Excluídos".
-- Dado um termo assinado, Quando tento editar seu conteúdo, Então a ação é
-  recusada; Quando excluo logicamente, Então a assinatura e o comprovante
-  permanecem intactos.
+- Dado um termo assinado, Quando qualquer perfil (inclusive Administrador)
+  tenta editar seu conteúdo ou excluí-lo, Então a ação é recusada e a
+  assinatura e o comprovante permanecem intactos.
+- Dado um termo rascunho ou enviado excluído pelo Administrador, Então os
+  equipamentos dele voltam a ficar disponíveis, como no cancelamento atual.
 - Dado que sou colaborador com dois termos e existe um terceiro de outra
   pessoa, Quando abro Termos ou tento abrir o link direto do terceiro,
   Então vejo apenas os meus dois e o terceiro é recusado.
@@ -108,7 +116,8 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
   Administrador edita o parecer, Então o selo "Editado" aparece com autor e
   data e a versão anterior continua consultável.
 - Dado que existem alertas de estoque, Quando um colaborador abre o sino,
-  Então não vê nenhum e o contador não os conta.
+  Então não vê nenhum e o contador não os conta; Quando um Técnico abre,
+  Então vê os alertas.
 - Dado dois administradores, Quando um limpa suas notificações, Então o
   outro continua vendo as dele.
 - Dado um CPF `123.456.789-00` ou telefone `(00) 91234-5678`, Quando o termo
@@ -118,18 +127,20 @@ caminho de acesso, não só na tela, sem perder nenhum registro já existente.
   mudança, Quando a mudança entra em vigor, Então todos continuam visíveis
   para os mesmos perfis, com o mesmo conteúdo.
 
-## Pontos a Esclarecer (para o `/clarify`)
+## Decisões de Clarificação
 
-1. O colaborador pode ver os próprios termos? (#54 diz que sim; #56 diz que a
-   aba é só de administradores.)
-2. O Técnico vê alertas de estoque e algum termo? (#55 pede só Administrador.)
-3. Excluir um termo devolve (desaloca) os equipamentos, como "Cancelar" faz hoje?
-4. Termo assinado: bloquear totalmente a exclusão ou permitir exclusão
-   lógica apenas para o Administrador?
-5. Autorizar guardar fotos e PDFs de forma privada (FR10)? Há limite de
-   espaço/custo aceitável?
-6. Registros antigos com CPF/telefone fora do padrão: manter como estão ou
-   corrigir?
-7. Registros do histórico "virtuais" (montados na hora a partir de
-   alocações e chamados): passam a ser guardados para poderem ser editados?
-8. Por quanto tempo guardar termos e histórico excluídos (retenção)?
+Respostas do usuário em 2026-11-29.
+
+1. **Colaborador vê os próprios termos?** Sim (FR04).
+2. **Técnico vê alertas de estoque?** Sim, vê alertas (FR06). *Suposição:* a
+   leitura de termos pelo Técnico continua como hoje, sem editar nem excluir.
+3. **Excluir termo desaloca os equipamentos?** Sim, como o cancelamento atual.
+4. **Termo assinado: excluir?** Bloqueado totalmente (FR03).
+5. **Guardar fotos e PDFs de forma privada?** Sim (FR10 aprovado). Limite de
+   espaço/custo não informado: verificar a cota no `/plan`.
+6. **CPF/telefone antigos fora do padrão:** "corrigidos". *Interpretação a
+   confirmar:* o sistema levanta a lista dos registros antigos inválidos e o
+   Administrador os corrige; como termo assinado é imutável (FR03), os
+   assinados com dado inválido ficam sinalizados, sem alteração.
+7. **Registros virtuais do histórico passam a ser guardados?** Sim (FR11).
+8. **Retenção de excluídos:** 5 anos (FR12).

@@ -9,12 +9,14 @@
  * levar a coleção para tabela própria.
  */
 
-// Tipos de notificação de gestão, exibidos apenas para Administrador.
-export const TIPOS_SOMENTE_ADMIN = ['estoque'];
+// Tipos de notificação de gestão, exibidos apenas para a equipe (Administrador e Técnico).
+// Decisão registrada em specs/006 (Clarificação 2): Técnico vê alertas de estoque.
+export const TIPOS_GESTAO = ['estoque'];
+export const PERFIS_GESTAO = ['admin', 'tecnico'];
 
 export function visivelPara(notif, role) {
-  if (role === 'admin') return true;
-  return TIPOS_SOMENTE_ADMIN.indexOf(notif && notif.type) === -1;
+  if (PERFIS_GESTAO.indexOf(role) !== -1) return true;
+  return TIPOS_GESTAO.indexOf(notif && notif.type) === -1;
 }
 
 export function notificacoesVisiveis(lista, role) {
@@ -60,7 +62,8 @@ export function removerAlertasResolvidos(lista, itemId) {
 
 if (typeof window !== 'undefined') {
   window.NotificacoesDomain = {
-    TIPOS_SOMENTE_ADMIN: TIPOS_SOMENTE_ADMIN,
+    TIPOS_GESTAO: TIPOS_GESTAO,
+    PERFIS_GESTAO: PERFIS_GESTAO,
     visivelPara: visivelPara,
     notificacoesVisiveis: notificacoesVisiveis,
     contarNaoLidas: contarNaoLidas,
