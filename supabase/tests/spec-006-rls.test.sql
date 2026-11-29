@@ -30,7 +30,10 @@ insert into asset_manager.termos(id, colaborador_id, status, details) values
   ('T-2', '00000000-0000-0000-0000-0000000000c2', 'rascunho', '{"colaborador_documento":"529.982.247-25"}'),
   ('T-3', '00000000-0000-0000-0000-0000000000c1', 'assinado', '{"colaborador_documento":"529.982.247-25"}'),
   ('T-4', null,                                   'assinado', '{"colaborador_nome":"Legado","colaborador_documento":"123"}'),
-  ('T-5', '00000000-0000-0000-0000-0000000000c1', 'rascunho', '{"colaborador_documento":"123","observacao":"legado invalido"}');
+  ('T-5', '00000000-0000-0000-0000-0000000000c1', 'rascunho', '{"colaborador_documento":"123","observacao":"legado invalido"}'),
+  ('T-6', '00000000-0000-0000-0000-0000000000c1', 'enviado',  '{"colaborador_documento":"529.982.247-25"}');
+insert into asset_manager.termo_assinaturas(termo_id, token_hash, canal, status, expira_em, conteudo, assinante_nome, assinado_em)
+  values ('T-6', 'hash-t6', 'EMAIL', 'assinado', now() + interval '1 day', '{}', 'Cida', now());
 insert into asset_manager.termos(id, colaborador_id, status, details, deleted_at, retain_until) values
   ('T-VENC',  '00000000-0000-0000-0000-0000000000c1', 'rascunho', '{}', now() - interval '6 years', now() - interval '1 day'),
   ('T-VENCA', '00000000-0000-0000-0000-0000000000c1', 'assinado', '{}', now() - interval '6 years', now() - interval '1 day');
@@ -87,7 +90,7 @@ set local role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
 do $t$ declare n int; begin
   select count(*) into n from asset_manager.termos;
-  insert into t_res(teste, ok, detalhe) values ('C1 ve so os proprios termos (T-1, T-3, T-5)', n = 3, 'viu '||n);
+  insert into t_res(teste, ok, detalhe) values ('C1 ve so os proprios termos (T-1, T-3, T-5, T-6)', n = 4, 'viu '||n);
   select count(*) into n from asset_manager.termos where id = 'T-2';
   insert into t_res(teste, ok, detalhe) values ('C1 NAO ve termo de C2', n = 0, 'viu '||n);
   update asset_manager.termos set details = details || '{"x":1}' where id = 'T-1';
@@ -141,6 +144,15 @@ do $t$ declare n int; r record; begin
   insert into t_res(teste, ok, detalhe) values ('Admin edita outro campo de termo com CPF legado invalido', n = 1, 'linhas '||n);
   select count(*) into n from asset_manager.termos_dados_invalidos;
   insert into t_res(teste, ok, detalhe) values ('visao lista os termos com CPF invalido (T-4, T-5)', n = 2, 'viu '||n);
+  begin update asset_manager.termos set details = details || '{"observacao":"z"}' where id = 'T-6';
+    insert into t_res(teste, ok, detalhe) values ('Admin NAO edita termo cuja assinatura ja chegou (so sincroniza o status)', false, 'editou');
+  exception when others then insert into t_res(teste, ok, detalhe) values ('Admin NAO edita termo cuja assinatura ja chegou (so sincroniza o status)', sqlstate = '42501', sqlstate); end;
+  update asset_manager.termos set status = 'assinado', details = details || '{"status":"assinado","assinado_em":"x"}' where id = 'T-6';
+  get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('Admin sincroniza enviado -> assinado quando a assinatura chegou', n = 1, 'linhas '||n);
+  begin update asset_manager.termos set details = details || '{"observacao":"depois"}' where id = 'T-6';
+    insert into t_res(teste, ok, detalhe) values ('depois de assinado o termo e imutavel', false, 'editou');
+  exception when others then insert into t_res(teste, ok, detalhe) values ('depois de assinado o termo e imutavel', sqlstate = '42501', sqlstate); end;
   begin update asset_manager.termos set details = details || '{"observacao":"z"}' where id = 'T-3';
     insert into t_res(teste, ok, detalhe) values ('Admin NAO edita termo assinado', false, 'editou');
   exception when others then insert into t_res(teste, ok, detalhe) values ('Admin NAO edita termo assinado', sqlstate = '42501', sqlstate); end;

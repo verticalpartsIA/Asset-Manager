@@ -3,7 +3,8 @@
 --   Tecnico       : le os termos nao excluidos (como hoje); nao grava.
 --   Colaborador   : le so os proprios termos nao excluidos (colaborador_id = auth.uid()).
 --   Termo assinado: imutavel (status 'assinado' OU assinatura 'assinado' em termo_assinaturas); nem exclusao logica.
---                   Unica excecao: preencher colaborador_id quando estava nulo (vinculo administrativo de termo legado).
+--                   Excecoes: preencher colaborador_id quando estava nulo (vinculo administrativo de termo legado) e a
+--                   sincronizacao que leva o termo de 'enviado' a 'assinado' quando a assinatura ja chegou pelo link.
 --   Delete fisico : proibido; so a purga (M6) apaga, e so excluido vencido e nao assinado.
 --   CPF/telefone  : validados no servidor, somente quando o valor mudou (nao trava dado legado nem outros campos).
 -- Copia os termos hoje guardados em app_state['termos'] SEM apagar a origem (backup). Idempotente.
@@ -36,6 +37,7 @@ set search_path = ''
 as $f$
 declare
   v_assinado boolean;
+  v_assinatura boolean;
   v_doc text;
   v_tel text;
   v_doc_antigo text;
@@ -54,12 +56,15 @@ begin
   end if;
 
   if tg_op = 'UPDATE' then
-    v_assinado := coalesce(old.status, '') = 'assinado'
-      or exists (select 1 from asset_manager.termo_assinaturas a where a.termo_id = old.id and a.status = 'assinado');
-    if v_assinado then
+    v_assinado := coalesce(old.status, '') = 'assinado';
+    v_assinatura := exists (select 1 from asset_manager.termo_assinaturas a where a.termo_id = old.id and a.status = 'assinado');
+    if v_assinado or v_assinatura then
       if old.colaborador_id is null and new.colaborador_id is not null
          and (to_jsonb(new) - 'colaborador_id' - 'updated_at') = (to_jsonb(old) - 'colaborador_id' - 'updated_at') then
         return new; -- vinculo administrativo: nao toca em nenhum dado assinado
+      end if;
+      if not v_assinado and v_assinatura and new.status = 'assinado' and new.deleted_at is null and old.deleted_at is null then
+        return new; -- sincronizacao: a assinatura chegou pelo link e o termo passa a 'assinado' (unica mudanca permitida)
       end if;
       raise exception 'Termo assinado não pode ser alterado nem excluído.' using errcode = '42501';
     end if;

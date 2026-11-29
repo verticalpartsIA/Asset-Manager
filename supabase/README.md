@@ -71,7 +71,7 @@ select * from asset_manager.termos_dados_invalidos;                             
 ```
 
 ### Testes
-- `supabase/tests/spec-006-rls.test.sql` — 55 verificações de RLS, gatilhos, purga e paridade de CPF/telefone, tudo
+- `supabase/tests/spec-006-rls.test.sql` — 58 verificações de RLS, gatilhos, purga e paridade de CPF/telefone, tudo
   dentro de uma transação desfeita no fim. Esperado: `falhas = 0`. Rode com `psql -f` num branch ou depois de aplicar.
 - Advisor de segurança do Supabase depois de cada migration (esperado: 0 achados).
 
