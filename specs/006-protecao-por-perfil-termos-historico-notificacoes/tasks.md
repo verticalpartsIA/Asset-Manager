@@ -190,10 +190,9 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   10. Tudo que existia antes continua visível para os mesmos perfis.
   - Depende de: T032, T033. Pronto quando: os 10 itens estão marcados com evidência. (~2,5 h)
 
-- [ ] **T035** Publicar o cliente **sem** as coleções antigas: remover `termos`, `assetHistory` e `notifications` de `SYNCED` e do plano B, merge na `main` e confirmar o deploy (`/version.json`).
-  - Arquivo: `public/vp-integration.js`
-  - Depende de: T034
-  - Pronto quando: o site no ar roda só com as tabelas novas. (~1 h)
+- [x] **T035** Publicar o cliente: merge do PR #79 na `main` e confirmação do deploy (`/version.json` no commit `c89c376`, módulos novos servidos com 200).
+  - **Mudança em relação ao plano:** não foi preciso tirar `termos`, `assetHistory` e `notifications` de `SYNCED` (o `SYNCED` guarda a chave local de cada coleção e o cliente promovido depende dela). O plano B do `app_state` só entra quando a tabela não existe ou está vazia com dados na origem, o que não ocorre mais; depois da M7 ele fica inerte.
+  - Depende de: T034 (invertida a pedido: o deploy veio antes do checklist, para os perfis serem testados no site real). Pronto quando: o site no ar roda com as tabelas novas. (feito em 2026-11-30)
 
 - [ ] **T036** Aplicar M7 (com autorização explícita) **depois** do deploy de T035.
   - Arquivo: `supabase/migrations/20261201100600_asset_manager_app_state_fecha_colecoes.sql` (aplicação)
