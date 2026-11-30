@@ -41,7 +41,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Pronto quando: usuário comum não lê `audience='equipe'`, ainda lê `audience='todos'`, e o colaborador consegue gerar a notificação de ciência de checklist; leituras só do próprio usuário (FR06, FR07). (~1,5 h)
 
 - [x] **T005** Migration M5: bucket privado `am-anexos` e políticas de `storage.objects` (leitura staff ou dono do termo; escrita staff; alterar/apagar só admin e nunca sob termo assinado). Limite de tamanho por arquivo e tipos MIME conforme a cota verificada pelo usuário (**preciso do valor do limite por arquivo**).
-  - Arquivo: `supabase/migrations/20261201100400_asset_manager_storage_anexos.sql`
+  - Arquivo: `supabase/migrations/20261130000239_asset_manager_storage_anexos.sql`
   - Depende de: T001, T002
   - Pronto quando: cobre FR10; o limite de tamanho do arquivo está explícito no cabeçalho. (~1,5 h)
 
@@ -169,7 +169,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 5 — Aplicação e validação
 
-- [ ] **T032** Aplicar M1→M6 em produção (**M1 a M4 aplicadas em 2026-11-29 (20261129200507, 20261129202627, 20261129213348, 20261129215023); faltam M5 e M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
+- [ ] **T032** Aplicar M1→M6 em produção (**M1 a M5 aplicadas (20261129200507, 20261129202627, 20261129213348, 20261129215023, 20261130000239); falta M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
