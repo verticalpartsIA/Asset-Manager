@@ -312,16 +312,31 @@
     });
 
     var semearArtigos = false;
+    // Coleção promovida com plano B no app_state (spec 006): usa a cópia do app_state como antes.
+    function usarAppState(c) {
+      if (map[c] !== undefined && map[c] !== null) {
+        try { localStorage.setItem(SYNCED[c], JSON.stringify(map[c])); } catch (e) {}
+        VP._baseline[c] = map[c];
+      }
+    }
     // Promovidas (issue #4): fonte de verdade são as tabelas tipadas (details).
     // Fallback p/ app_state se a tipada estiver vazia (transição/erro).
     for (var i = 0; i < PROMOTED_KEYS.length; i++) {
       var col = PROMOTED_KEYS[i], cfg = PROMOTED[col], arr = null;
       if (col === 'employees') continue;
-      try { var t = await selectAllRows(cfg.table, 'details'); arr = t.map(function (x) { return x.details; }).filter(Boolean); }
+      try { var t = await selectAllRows(cfg.table, cfg.cols || 'details'); arr = t.map(cfg.fromDb || function (x) { return x.details; }).filter(Boolean); }
       catch (e) {
         arr = null;
-        if (cfg.autoritativa && ehTabelaAusente(e)) { cfg.ausente = true; continue; } // sem tabela: segue local, sem alarme
+        if (cfg.autoritativa && ehTabelaAusente(e)) {
+          cfg.ausente = true;
+          if (cfg.comFallbackAppState) usarAppState(col); // sem tabela: segue no app_state, sem alarme
+          continue; // (sem plano B: segue local, sem alarme)
+        }
         VP._loadErr = true; console.warn('[VP] leitura de ' + cfg.table + ' falhou:', e && e.message);
+      }
+      // Tabela já existe mas a cópia dos dados ainda não foi feita: o vazio não pode apagar o que está no app_state.
+      if (cfg.comFallbackAppState && arr && !arr.length && Array.isArray(map[col]) && map[col].length) {
+        cfg.ausente = true; usarAppState(col); continue;
       }
       if (cfg.autoritativa) {
         cfg.ausente = false;
@@ -429,6 +444,57 @@
   // ---- Termos de responsabilidade (issue #46): assinatura digital por link ----
   // Tabela asset_manager.termo_assinaturas (migration 20261002120000). Só o HASH
   // do token é gravado; a página pública /assinar/<token> usa RPCs próprias.
+  // ---- Leituras de notificação POR USUÁRIO (spec 006, FR07) ----
+  // Linha = { notificacao_id, user_id, lida_em, limpa_em }; a RLS só deixa cada um ver e gravar as próprias.
+  VP.leituras = {
+    _base: {},
+    disponivel: function () {
+      var cfg = PROMOTED.notifications;
+      return !!(VP.ready && VP.authed && client && cfg && !cfg.ausente);
+    },
+    carregar: async function () {
+      if (!VP.leituras.disponivel()) return null;
+      var r = await db().from('notificacao_leituras').select('notificacao_id,user_id,lida_em,limpa_em');
+      if (r.error) throw r.error;
+      var out = r.data || [];
+      VP.leituras._base = {};
+      out.forEach(function (l) { VP.leituras._base[l.notificacao_id] = JSON.stringify(l); });
+      return out;
+    },
+    // Grava só as linhas novas ou alteradas (e só as do próprio usuário).
+    gravar: async function (lista) {
+      if (!VP.leituras.disponivel() || !VP.user) return false;
+      var meu = VP.user.id;
+      var mudou = (lista || []).filter(function (l) { return l.user_id === meu && VP.leituras._base[l.notificacao_id] !== JSON.stringify(l); });
+      if (!mudou.length) return true;
+      var r = await db().from('notificacao_leituras').upsert(mudou, { onConflict: 'notificacao_id,user_id' });
+      if (r && r.error) throw r.error;
+      mudou.forEach(function (l) { VP.leituras._base[l.notificacao_id] = JSON.stringify(l); });
+      return true;
+    }
+  };
+
+  // Vincula o colaborador (perfil) a um termo legado cujo colaborador_id estava nulo. O banco só aceita este
+  // update em termo assinado quando a coluna estava nula (nada do conteúdo assinado muda).
+  VP.termoVincularColaborador = async function (termoId, colaboradorId) {
+    var cfg = PROMOTED.termos;
+    if (!VP.ready || !VP.authed || !client || !cfg || cfg.ausente) return false;
+    if (!uuidOuNull(colaboradorId)) return false;
+    var r = await db().from(cfg.table).update({ colaborador_id: colaboradorId }).eq('id', String(termoId));
+    if (r && r.error) throw r.error;
+    return true;
+  };
+
+  // ---- Histórico: materializa registros automáticos ignorando duplicados (spec 006, FR11) ----
+  // Duas pessoas materializando ao mesmo tempo não derrubam o lote: o que já existe é ignorado.
+  VP.historicoMaterializar = async function (registros) {
+    var cfg = PROMOTED.assetHistory;
+    if (!VP.ready || !VP.authed || !client || !cfg || cfg.ausente || !registros || !registros.length) return false;
+    var r = await db().from(cfg.table).upsert(registros.map(cfg.toDb), { onConflict: 'id', ignoreDuplicates: true });
+    if (r && r.error) throw r.error;
+    return true;
+  };
+
   VP.termoAssinatura = {
     criar: async function (row) {
       var r = await db().from('termo_assinaturas').insert({
@@ -520,6 +586,41 @@
   function articleToDb(a) { return { id: String(a.id), details: a }; }
   function idDe(r) { return r && r.id != null ? String(r.id) : null; }
 
+  // ---- Termos, histórico e notificações por registro (spec 006) ----
+  // Chaves com prefixo "_" são metadados que vêm do servidor (selo "Editado", exclusão…) e nunca entram no details.
+  function semMeta(o) {
+    var c = {}; Object.keys(o || {}).forEach(function (k) { if (k.charAt(0) !== '_') c[k] = o[k]; });
+    return c;
+  }
+  function termoToDb(t) {
+    var row = { id: String(t.id), colaborador_id: uuidOuNull(t.colaborador_id), status: t.status || null, details: semMeta(t) };
+    if (t.deleted_at) { row.deleted_at = t.deleted_at; row.delete_reason = t.delete_reason || null; }
+    return row;
+  }
+  // O vínculo do colaborador pode ser corrigido na coluna (tela do Administrador): a coluna manda sobre o details.
+  function termoFromDb(row) {
+    var o = row && row.details; if (!o) return null;
+    if (row.colaborador_id) o.colaborador_id = row.colaborador_id;
+    return o;
+  }
+  function historicoToDb(h) {
+    var row = { id: String(h.id), asset_uid: h.asset_uid || '', origem: h.origem || null, termo_id: h.termo_id || null, details: semMeta(h) };
+    if (h._deleted_at) { row.deleted_at = h._deleted_at; row.delete_reason = h._delete_reason || null; }
+    return row;
+  }
+  function historicoFromDb(row) {
+    var o = row && row.details; if (!o) return null;
+    if (row.edited_at) { o._edited_at = row.edited_at; o._edited_by = row.edited_by || null; }
+    if (row.versions && row.versions.length) o._versions = row.versions;
+    if (row.deleted_at) { o._deleted_at = row.deleted_at; o._delete_reason = row.delete_reason || ''; }
+    return o;
+  }
+  function audienciaDeNotif(tipo) {
+    if (window.NotificacoesDomain && window.NotificacoesDomain.audienciaDe) return window.NotificacoesDomain.audienciaDe(tipo);
+    return tipo === 'estoque' ? 'equipe' : 'todos';
+  }
+  function notifToDb(n) { return { id: String(n.id), tipo: n.type || null, audience: audienciaDeNotif(n.type), details: n }; }
+
   // Coleções promovidas: tipado = fonte de verdade, gravação por registro.
   // `autoritativa`: o servidor manda (inclusive quando está vazio); `semPlanoB`: NUNCA cai no app_state
   // (lá qualquer autenticado leria o dado); `novosComInsert`: registro novo vai por INSERT (o colaborador
@@ -531,7 +632,16 @@
     tickets:     { table: 'support_tickets',         key: 'id', keyOf: idDe, toDb: ticketToDb,      autoritativa: true, semPlanoB: true, novosComInsert: true },
     ticketsTrash:{ table: 'support_tickets_trash',   key: 'id', keyOf: idDe, toDb: ticketTrashToDb, autoritativa: true, semPlanoB: true },
     comments:    { table: 'support_ticket_comments', key: 'id', keyOf: idDe, toDb: commentToDb,     autoritativa: true, semPlanoB: true, novosComInsert: true },
-    articles:    { table: 'support_articles',        key: 'id', keyOf: idDe, toDb: articleToDb,     autoritativa: true, semPlanoB: true }
+    articles:    { table: 'support_articles',        key: 'id', keyOf: idDe, toDb: articleToDb,     autoritativa: true, semPlanoB: true },
+    // Spec 006. `comFallbackAppState`: enquanto a tabela não existe (ou ainda não recebeu a cópia), a coleção segue no
+    // app_state como antes — o código pode ir ao ar antes das migrations. `nuncaRemove`: exclusão é lógica (update).
+    termos:      { table: 'termos', key: 'id', keyOf: idDe, toDb: termoToDb, cols: 'details,colaborador_id', fromDb: termoFromDb,
+                   autoritativa: true, semPlanoB: true, novosComInsert: true, comFallbackAppState: true, nuncaRemove: true },
+    assetHistory:{ table: 'asset_history_entries', key: 'id', keyOf: idDe, toDb: historicoToDb,
+                   cols: 'details,edited_at,edited_by,versions,deleted_at,delete_reason', fromDb: historicoFromDb,
+                   autoritativa: true, semPlanoB: true, novosComInsert: true, comFallbackAppState: true, nuncaRemove: true },
+    notifications:{ table: 'notificacoes', key: 'id', keyOf: idDe, toDb: notifToDb,
+                   autoritativa: true, semPlanoB: true, novosComInsert: true, comFallbackAppState: true, removeSoStaff: true }
   };
   var PROMOTED_KEYS = Object.keys(PROMOTED);
 
@@ -573,7 +683,11 @@
           if (up && up.error) throw up.error;
         }
       }
-      if (d.removed.length) {
+      if (d.removed.length && cfg.nuncaRemove) {
+        console.warn('[VP] ' + col + ': remoção local ignorada (a exclusão é lógica, via update):', d.removed.length);
+      } else if (d.removed.length && cfg.removeSoStaff && VP.session && VP.session.role === 'user') {
+        // sem permissão de DELETE: a limpeza do colaborador vale só localmente (e por usuário, nas leituras)
+      } else if (d.removed.length) {
         var del = await db().from(cfg.table).delete().in(cfg.key, d.removed);
         if (del && del.error) throw del.error;
       }
@@ -695,7 +809,7 @@
     if (SOMENTE_STAFF[col] && VP.session && VP.session.role === 'user') return true;
 
     // Promovidas (issue #4): gravação por registro nas tabelas tipadas.
-    if (PROMOTED[col]) { return await savePromoted(col, value); }
+    if (PROMOTED[col] && !(PROMOTED[col].comFallbackAppState && PROMOTED[col].ausente)) { return await savePromoted(col, value); }
     if (col === 'checklists') { return await salvarChecklists(value); }
 
     // Não-promovidas — merge por registro (issue #2): relê a cópia do servidor

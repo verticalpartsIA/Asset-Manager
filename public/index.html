@@ -30,8 +30,15 @@
 <script type="module" src="./js/domain/stockAlert.js?v=20261129a"></script>
 <!-- Movimentação de ativos (issue #47) e Termos de responsabilidade (issue #46), testados em tests/domain/ -->
 <script type="module" src="./js/domain/movimentacao.js?v=20261129c"></script>
-<script type="module" src="./js/domain/termos.js?v=20261129a"></script>
+<script type="module" src="./js/domain/termos.js?v=20261201a"></script>
+<!-- Histórico editável e retenção (spec 006), testados em tests/domain/ -->
+<script type="module" src="./js/domain/historicoEdicao.js?v=20261201a"></script>
+<script type="module" src="./js/domain/retencao.js?v=20261201a"></script>
 <script type="module" src="./js/domain/html.js?v=20261129a"></script>
+<!-- CPF e telefone (issue #56), testado em tests/domain/documentos.test.mjs -->
+<script type="module" src="./js/domain/documentos.js?v=20261201a"></script>
+<!-- Visibilidade e deduplicação de notificações (issue #55), testado em tests/domain/notificacoes.test.mjs -->
+<script type="module" src="./js/domain/notificacoes.js?v=20261201a"></script>
 <script type="module" src="./js/domain/relatorios.js?v=20261129b"></script>
 <script type="module" src="./js/domain/chamados.js?v=20261129c"></script>
 <script type="module" src="./js/domain/historicoImport.js?v=20261129c"></script>
@@ -898,7 +905,7 @@ tbody tr:hover { background: #FAFAF8; }
 <a class="nav-item" id="nav-estoque" onclick="showPage(&#39;estoque&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8L12 3 3 8l9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path><path d="M12 13v8"></path></svg><span>Estoque</span></a>
 <a class="nav-item" id="nav-colaboradores" onclick="showPage(&#39;colaboradores&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><span>Colaboradores</span></a>
 <a class="nav-item" id="nav-alocacoes" onclick="showPage(&#39;alocacoes&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg><span>Alocações</span></a>
-<a class="nav-item" id="nav-termos" onclick="showPage(&#39;termos&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span>Termos de responsabilidade</span></a>
+<a class="nav-item" id="nav-termos" onclick="showPage(&#39;termos&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line></svg><span>Termos</span></a>
 <a class="nav-item" id="nav-suporte" onclick="showPage(&#39;suporte&#39;, this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg><span>Suporte</span></a>
 <a class="nav-item" id="nav-historico" onclick="showPage(&#39;historico&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 15.5"></polyline></svg><span>Histórico de Ativos</span></a>
 <a class="nav-item" id="nav-checklists" onclick="showPage(&#39;checklists&#39;, this)" style="display: flex;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"></path><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg><span>Checklists</span></a>
@@ -1239,6 +1246,10 @@ Atualizar
 <div class="filter-field"><label for="termos-busca">Buscar colaborador</label><input type="text" id="termos-busca" placeholder="Nome do colaborador" oninput="renderTermos()"></div>
 <div class="filter-field"><label for="termos-filtro-status">Status</label><select id="termos-filtro-status" onchange="renderTermos()"><option value="todos">Todos</option><option value="rascunho">Pendente de envio</option><option value="enviado">Enviado</option><option value="assinado">Assinado</option><option value="expirado">Expirado</option><option value="cancelado">Cancelado</option></select></div>
 <div class="filter-field" style="flex: 0 0 auto;"><button class="btn btn-primary" id="btn-novo-termo" onclick="abrirModalNovoTermo()">+ Novo termo</button> <button class="btn btn-outline" id="btn-modelo-termo" onclick="abrirModalModeloTermo()">Modelo do termo</button></div>
+</div>
+<div class="table-card" id="termos-correcoes" style="display: none; margin-bottom: 16px;">
+<div class="table-header-bar"><div class="table-title">Termos a corrigir</div><div class="table-count" id="termos-correcoes-info"></div></div>
+<div id="termos-correcoes-corpo" style="padding: 12px 16px; font-size: 13px;"></div>
 </div>
 <div class="table-card">
 <div class="table-header-bar"><div class="table-title">Termos emitidos</div><div class="table-count" id="termos-count-info"><strong>0</strong> termos</div></div>
@@ -1689,7 +1700,7 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <!-- CONFIGURAÇÕES (ADMIN) -->
 <div id="page-configuracoes" class="page">
 <h1 class="page-heading">Configurações do Sistema</h1>
-<p class="page-subtitle">Gerenciar departamentos, cargos, tipos de ativo e usuários</p>
+<p class="page-subtitle">Gerenciar tipos de ativo e consultar colaboradores</p>
 <div class="config-section">
 <div class="config-section-title">Tipos de Ativo</div>
 <p style="color: var(--text-secondary); font-size: 12px; margin-bottom: 12px;">Adicione novos tipos de dispositivo personalizados. O código (sigla) será usado no UID do ativo (ex: VP-HS-2026-001).</p>
@@ -1698,22 +1709,6 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <input type="text" id="novo-tipo-nome" placeholder="Nome (ex: Headset)">
 <input type="text" id="novo-tipo-codigo" placeholder="Código/Sigla (ex: HS)" maxlength="3" style="flex: 0 0 100px; text-transform: uppercase;">
 <button class="btn btn-primary btn-sm" onclick="adicionarTipoAtivo()">Adicionar</button>
-</div>
-</div>
-<div class="config-section">
-<div class="config-section-title">Departamentos</div>
-<div class="config-list" id="depto-list"></div>
-<div class="add-item-form">
-<input type="text" id="novo-depto" placeholder="Novo departamento">
-<button class="btn btn-primary btn-sm" onclick="adicionarDepartamento()">Adicionar</button>
-</div>
-</div>
-<div class="config-section">
-<div class="config-section-title">Cargos</div>
-<div class="config-list" id="cargo-list"></div>
-<div class="add-item-form">
-<input type="text" id="novo-cargo" placeholder="Novo cargo">
-<button class="btn btn-primary btn-sm" onclick="adicionarCargo()">Adicionar</button>
 </div>
 </div>
 <div class="config-section">
@@ -1855,8 +1850,8 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-colab">Colaborador (ativos) <span class="required-mark">*</span></label><select id="termo-colab" onchange="atualizarColaboradorTermo()"><option value="">Selecione...</option></select></div>
 <div id="termo-colab-dados" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 8px; background: rgba(245, 197, 24, 0.12); border: 1px solid rgba(245, 197, 24, 0.45); font-size: 13px;"></div>
 <div class="form-grid" style="margin-bottom: 12px;">
-<div class="form-field"><label for="termo-doc">Documento (CPF/RG)</label><input type="text" id="termo-doc" placeholder="Documento do colaborador"></div>
-<div class="form-field"><label for="termo-tel">Telefone / WhatsApp</label><input type="text" id="termo-tel" placeholder="(00) 00000-0000"></div>
+<div class="form-field"><label for="termo-doc">CPF</label><input type="text" id="termo-doc" placeholder="000.000.000-00" inputmode="numeric" autocomplete="off" maxlength="14" oninput="mascararCampoTermo('termo-doc')" onblur="validarCpfTermo()" aria-describedby="termo-doc-erro"><div id="termo-doc-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
+<div class="form-field"><label for="termo-tel">Telefone / WhatsApp</label><input type="text" id="termo-tel" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="off" maxlength="15" oninput="mascararCampoTermo('termo-tel')" onblur="validarTelefoneTermo('termo-tel')" aria-describedby="termo-tel-erro"><div id="termo-tel-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
 </div>
 <div class="form-field" style="margin-bottom: 8px;"><label for="termo-busca-ativo">Equipamentos <span id="termo-contador">(0/10)</span> <span class="required-mark">*</span></label>
 <div style="display: flex; gap: 8px;"><input type="text" id="termo-busca-ativo" placeholder="Buscar ativo disponível (UID, marca, modelo)" oninput="renderSeletorAtivosTermo()" style="flex: 1;"></div></div>
@@ -1874,10 +1869,64 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="modal-title">Enviar para assinatura</div>
 <div class="modal-subtitle" id="termo-envio-sub"></div>
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-canal">Canal</label><select id="termo-envio-canal" onchange="atualizarCamposEnvioTermo()"><option value="WHATSAPP">WhatsApp</option><option value="EMAIL">E-mail</option></select></div>
-<div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-destino" id="termo-envio-destino-label">Telefone / WhatsApp</label><input type="text" id="termo-envio-destino"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-destino" id="termo-envio-destino-label">Telefone / WhatsApp</label><input type="text" id="termo-envio-destino" oninput="mascararDestinoEnvioTermo()" aria-describedby="termo-envio-destino-erro"><div id="termo-envio-destino-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
 <div class="form-field" style="margin-bottom: 12px;"><label for="termo-envio-dias">Validade do link (dias)</label><input type="number" id="termo-envio-dias" min="1" max="30" value="7"></div>
 <div id="termo-envio-aviso" role="alert" style="display: none; color: #b45309; font-size: 12px; margin-bottom: 8px;"></div>
 <div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-envio&#39;)">Cancelar</button><button class="btn btn-primary" onclick="confirmarEnvioTermo()">Gerar link e enviar</button></div>
+</div>
+</div>
+<!-- MODAIS DO HISTÓRICO: editar parecer, excluir (lógica, com motivo) e versões (spec 006) -->
+<div id="modal-hist-editar" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-hist-editar&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Editar parecer</div>
+<div class="modal-subtitle" id="hist-edit-sub"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="hist-edit-parecer">Parecer / observações</label><textarea id="hist-edit-parecer" rows="5"></textarea></div>
+<div id="hist-edit-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-editar&#39;)">Cancelar</button><button class="btn btn-primary" onclick="salvarEdicaoHistorico()">Salvar</button></div>
+</div>
+</div>
+<div id="modal-hist-excluir" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-hist-excluir&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Excluir registro do histórico</div>
+<div class="modal-subtitle" id="hist-excluir-sub"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="hist-excluir-motivo">Motivo da exclusão <span class="required-mark">*</span></label><textarea id="hist-excluir-motivo" rows="3" placeholder="Ex.: lançado por engano"></textarea></div>
+<div id="hist-excluir-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-excluir&#39;)">Cancelar</button><button class="btn btn-danger" onclick="confirmarExclusaoHistorico()">Excluir registro</button></div>
+</div>
+</div>
+<div id="modal-hist-versoes" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-hist-versoes&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Versões anteriores do parecer</div>
+<div id="hist-versoes-lista" style="max-height: 50vh; overflow-y: auto;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-versoes&#39;)">Fechar</button></div>
+</div>
+</div>
+<!-- MODAL EDITAR TERMO (somente rascunho, somente Administrador; spec 006) -->
+<div id="modal-termo-editar" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-termo-editar&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Editar termo</div>
+<div class="modal-subtitle" id="termo-edit-sub"></div>
+<div class="form-grid" style="margin-bottom: 12px;">
+<div class="form-field"><label for="termo-edit-doc">CPF</label><input type="text" id="termo-edit-doc" placeholder="000.000.000-00" inputmode="numeric" autocomplete="off" maxlength="14" oninput="mascararCampoTermo('termo-edit-doc')" onblur="validarCpfTermo('termo-edit-doc')" aria-describedby="termo-edit-doc-erro"><div id="termo-edit-doc-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
+<div class="form-field"><label for="termo-edit-tel">Telefone / WhatsApp</label><input type="text" id="termo-edit-tel" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="off" maxlength="15" oninput="mascararCampoTermo('termo-edit-tel')" onblur="validarTelefoneTermo('termo-edit-tel')" aria-describedby="termo-edit-tel-erro"><div id="termo-edit-tel-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-top: 4px;"></div></div>
+</div>
+<div class="modal-subtitle" style="font-size: 12px;">Só termos em rascunho podem ser editados. A alteração fica registrada no Log com o antes e o depois.</div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-editar&#39;)">Cancelar</button><button class="btn btn-primary" onclick="salvarEdicaoTermo()">Salvar alterações</button></div>
+</div>
+</div>
+<!-- MODAL EXCLUIR TERMO (exclusão lógica com motivo; spec 006) -->
+<div id="modal-termo-excluir" class="modal-overlay">
+<div class="modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-termo-excluir&#39;)" aria-label="Fechar">×</button>
+<div class="modal-title">Excluir termo</div>
+<div class="modal-subtitle" id="termo-excluir-sub"></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="termo-excluir-motivo">Motivo da exclusão <span class="required-mark">*</span></label><textarea id="termo-excluir-motivo" rows="3" placeholder="Ex.: termo emitido em duplicidade"></textarea></div>
+<div id="termo-excluir-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
+<div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-termo-excluir&#39;)">Cancelar</button><button class="btn btn-danger" onclick="confirmarExclusaoTermo()">Excluir termo</button></div>
 </div>
 </div>
 <!-- MODAL MODELO DO TERMO -->
@@ -2522,7 +2571,8 @@ document.getElementById('nav-ativos').style.display = 'flex';
 document.getElementById('nav-estoque').style.display = isUser ? 'none' : 'flex';
 document.getElementById('nav-colaboradores').style.display = isUser ? 'none' : 'flex';
 document.getElementById('nav-alocacoes').style.display = isUser ? 'none' : 'flex';
-document.getElementById('nav-termos').style.display = isUser ? 'none' : 'flex';
+document.getElementById('nav-termos').style.display = 'flex';
+const rotuloTermos = document.querySelector('#nav-termos span'); if (rotuloTermos) rotuloTermos.textContent = isUser ? 'Meus termos' : 'Termos';
 document.getElementById('nav-historico').style.display = isUser ? 'none' : 'flex';
 document.getElementById('nav-checklists').style.display = 'flex';
 document.getElementById('btn-tab-meus-chamados').style.display = isTecnico ? 'none' : 'inline-block';
@@ -2592,7 +2642,7 @@ const shell = document.querySelector('.app-shell');
 if (shell) shell.classList.toggle('sidebar-collapsed', collapsed === '1');
 }
 function showPage(pageName, btn, replaceRoute, skipRouteUpdate) {
-if (currentUser && currentUser.role === 'user' && pageName !== 'ativos' && pageName !== 'meus-dispositivos' && pageName !== 'suporte' && pageName !== 'checklists') {
+if (currentUser && currentUser.role === 'user' && pageName !== 'ativos' && pageName !== 'meus-dispositivos' && pageName !== 'suporte' && pageName !== 'checklists' && pageName !== 'termos') {
 showToast('Acesso restrito. Usuários comuns podem ver apenas seus ativos sob tutela e abrir chamados de suporte.');
 pageName = 'ativos';
 btn = document.getElementById('nav-ativos');
@@ -2684,62 +2734,10 @@ container.innerHTML = employees.map(function(e) {
 return '<div class="config-item"><span class="config-item-text">' + escHtml(e.name) + ' — ' + escHtml(e.depto) + ' / ' + escHtml(e.cargo) + ' <span style="color: var(--text-muted); font-size: 11px;">(vpsistema.com)</span></span><div class="config-item-actions"><span style="color: var(--text-muted); font-size: 11px;">Gerenciado no portal</span></div></div>';
 }).join('') || '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Nenhum colaborador ativo encontrado</div>';
 }
+// Departamentos e cargos deixaram de ser geridos aqui (issue #59, parte A): os dados
+// continuam guardados e alimentam apenas os seletores do cadastro de colaborador.
 function renderConfigList() {
-const deptos = getData(SK.departamentos);
-const cargos = getData(SK.cargos);
-document.getElementById('depto-list').innerHTML = deptos.map(function(d, i) {
-return '<div class="config-item"><span class="config-item-text">' + escHtml(d) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerDepartamento(' + i + ')">🗑️</button></div></div>';
-}).join('');
-document.getElementById('cargo-list').innerHTML = cargos.map(function(c, i) {
-return '<div class="config-item"><span class="config-item-text">' + escHtml(c) + '</span><div class="config-item-actions"><button class="btn-icon delete" onclick="removerCargo(' + i + ')">🗑️</button></div></div>';
-}).join('');
 atualizarDropdownsColaborador();
-}
-function adicionarDepartamento() {
-const input = document.getElementById('novo-depto');
-const novoDepto = input.value.trim().toUpperCase();
-if (!novoDepto) return;
-const deptos = getData(SK.departamentos);
-if (deptos.includes(novoDepto)) { showToast('Departamento já existe!'); return; }
-deptos.push(novoDepto);
-saveData(SK.departamentos, deptos);
-input.value = '';
-renderConfigList();
-addLog('Departamento Adicionado', 'Departamento "' + novoDepto + '" foi adicionado ao sistema', 'cadastro');
-showToast('Departamento adicionado!');
-}
-function removerDepartamento(index) {
-if (!confirm('Remover este departamento?')) return;
-const deptos = getData(SK.departamentos);
-const deptoRemovido = deptos[index];
-deptos.splice(index, 1);
-saveData(SK.departamentos, deptos);
-renderConfigList();
-addLog('Departamento Removido', 'Departamento "' + deptoRemovido + '" foi removido do sistema', 'exclusao');
-showToast('Departamento removido!');
-}
-function adicionarCargo() {
-const input = document.getElementById('novo-cargo');
-const novoCargo = input.value.trim();
-if (!novoCargo) return;
-const cargos = getData(SK.cargos);
-if (cargos.includes(novoCargo)) { showToast('Cargo já existe!'); return; }
-cargos.push(novoCargo);
-saveData(SK.cargos, cargos);
-input.value = '';
-renderConfigList();
-addLog('Cargo Adicionado', 'Cargo "' + novoCargo + '" foi adicionado ao sistema', 'cadastro');
-showToast('Cargo adicionado!');
-}
-function removerCargo(index) {
-if (!confirm('Remover este cargo?')) return;
-const cargos = getData(SK.cargos);
-const cargoRemovido = cargos[index];
-cargos.splice(index, 1);
-saveData(SK.cargos, cargos);
-renderConfigList();
-addLog('Cargo Removido', 'Cargo "' + cargoRemovido + '" foi removido do sistema', 'exclusao');
-showToast('Cargo removido!');
 }
 function renderLog() { filtrarLog(); }
 function obterLogsFiltrados() {
@@ -3612,26 +3610,87 @@ document.getElementById('btn-novo-termo').style.display = isAdmin ? '' : 'none';
 document.getElementById('btn-modelo-termo').style.display = isAdmin ? '' : 'none';
 const busca = (document.getElementById('termos-busca').value || '').toLowerCase();
 const filtro = document.getElementById('termos-filtro-status').value;
-let termos = getData(SK.termos).slice().sort(function(a, b) { return new Date(b.criado_em) - new Date(a.criado_em); });
+const selStatus = document.getElementById('termos-filtro-status');
+if (isAdmin && !selStatus.querySelector('option[value="excluidos"]')) selStatus.insertAdjacentHTML('beforeend', '<option value="excluidos">Excluídos</option>');
+let termos = window.TermosDomain.termosVisiveis(getData(SK.termos), currentUser).slice().sort(function(a, b) { return new Date(b.criado_em) - new Date(a.criado_em); });
+if (filtro === 'excluidos') termos = termos.filter(function(t) { return !!t.deleted_at; });
+else {
+termos = termos.filter(function(t) { return !t.deleted_at; });
 if (filtro !== 'todos') termos = termos.filter(function(t) { return t.status === filtro; });
+}
 if (busca) termos = termos.filter(function(t) { return (t.colaborador_nome || '').toLowerCase().indexOf(busca) !== -1; });
 document.getElementById('termos-count-info').innerHTML = '<strong>' + termos.length + '</strong> termos';
 const badge = { rascunho: 'maintenance', enviado: 'assigned', assinado: 'available', expirado: 'inactive', cancelado: 'discarded' };
 document.getElementById('termos-table-body').innerHTML = termos.map(function(t) {
 let acoes = '<button class="btn btn-outline btn-sm" onclick="baixarPdfTermo(\'' + t.id + '\')">PDF</button>';
-if (isAdmin) {
+if (isAdmin && !t.deleted_at) {
+if (window.TermosDomain.podeEditarTermo(t, 'admin')) acoes += ' <button class="btn btn-outline btn-sm" onclick="abrirEdicaoTermo(\'' + t.id + '\')">Editar</button>';
+if (window.TermosDomain.podeExcluirTermo(t, 'admin')) acoes += ' <button class="btn btn-danger-outline btn-sm" onclick="abrirExclusaoTermo(\'' + t.id + '\')">Excluir</button>';
 if (t.status === 'rascunho' || t.status === 'enviado' || t.status === 'expirado') acoes += ' <button class="btn btn-primary btn-sm" onclick="abrirEnvioTermo(\'' + t.id + '\')">' + (t.status === 'rascunho' ? 'Enviar' : 'Reenviar') + '</button>';
 if (t.status === 'rascunho' || t.status === 'enviado' || t.status === 'expirado') acoes += ' <button class="btn btn-danger-outline btn-sm" onclick="cancelarTermo(\'' + t.id + '\')">Cancelar</button>';
 }
 const exp = t.status === 'enviado' && t.expira_em ? '<div style="font-size: 10px; color: var(--text-muted);">válido até ' + new Date(t.expira_em).toLocaleDateString('pt-BR') + '</div>' : '';
-return '<tr><td class="uid-cell">' + escHtml(t.id) + '<div style="font-size: 10px; color: var(--text-muted);">modelo v' + escHtml(t.template_versao) + '</div></td><td><strong>' + escHtml(t.colaborador_nome) + '</strong></td><td>' + new Date(t.criado_em).toLocaleDateString('pt-BR') + '</td><td>' + (t.itens || []).length + '</td><td><span class="badge badge-' + (badge[t.status] || 'inactive') + '">' + termoStatusLabel(t.status) + '</span>' + exp + '</td><td>' + acoes + '</td></tr>';
+return '<tr><td class="uid-cell">' + escHtml(t.id) + '<div style="font-size: 10px; color: var(--text-muted);">modelo v' + escHtml(t.template_versao) + '</div></td><td><strong>' + escHtml(t.colaborador_nome) + '</strong></td><td>' + new Date(t.criado_em).toLocaleDateString('pt-BR') + '</td><td>' + (t.itens || []).length + '</td><td><span class="badge badge-' + (badge[t.status] || 'inactive') + '">' + termoStatusLabel(t.status) + '</span>' + (t.deleted_at ? ' <span class="badge badge-discarded" title="' + escHtml(t.delete_reason || '') + '">Excluído</span><div style="font-size: 10px; color: var(--text-muted);">' + escHtml(t.delete_reason || '') + ' — ' + new Date(t.deleted_at).toLocaleDateString('pt-BR') + '</div>' : '') + exp + '</td><td>' + acoes + '</td></tr>';
 }).join('') || '<tr><td colspan="6" style="text-align:center; padding:30px; color: var(--text-muted);">Nenhum termo encontrado</td></tr>';
+renderCorrecoesTermos();
 sincronizarTermos();
+}
+// Administrador: termos com CPF/telefone fora do padrão e termos sem colaborador vinculado (spec 006).
+function renderCorrecoesTermos() {
+const box = document.getElementById('termos-correcoes');
+if (!box) return;
+if (!isAdminUser()) { box.style.display = 'none'; return; }
+const termos = getData(SK.termos);
+const invalidos = window.TermosDomain.termosComDadosInvalidos(termos);
+const semVinculo = window.TermosDomain.termosSemVinculo(termos);
+if (!invalidos.length && !semVinculo.length) { box.style.display = 'none'; return; }
+const ativos = getData(SK.employees).filter(function(e) { return e.status === 'active' && window.TermosDomain.ehUuid(String(e.id)); });
+let html = '';
+if (invalidos.length) {
+html += '<div style="font-weight: 600; margin-bottom: 6px;">CPF ou telefone fora do padrão (' + invalidos.length + ')</div>';
+html += invalidos.map(function(i) {
+const o = [i.cpf_invalido ? 'CPF' : '', i.telefone_invalido ? 'telefone' : ''].filter(Boolean).join(' e ');
+const acao = i.editavel ? '<button class="btn btn-outline btn-sm" onclick="abrirEdicaoTermo(\'' + i.id + '\')">Corrigir</button>'
+: (i.assinado ? '<span style="color: var(--text-muted);">assinado: não editável</span>' : '<span style="color: var(--text-muted);">cancele e emita outro termo</span>');
+return '<div style="display: flex; gap: 12px; align-items: center; padding: 4px 0;"><span style="flex: 1;">' + escHtml(i.id) + ' — ' + escHtml(i.colaborador_nome) + ': ' + o + ' inválido</span>' + acao + '</div>';
+}).join('');
+}
+if (semVinculo.length) {
+html += '<div style="font-weight: 600; margin: 10px 0 6px;">Sem colaborador vinculado (' + semVinculo.length + '): o colaborador não vê o termo em "Meus termos"</div>';
+html += semVinculo.map(function(t) {
+return '<div style="display: flex; gap: 8px; align-items: center; padding: 4px 0;"><span style="flex: 1;">' + escHtml(t.id) + ' — ' + escHtml(t.colaborador_nome) + '</span>' +
+'<select id="vinc-' + escHtml(t.id) + '" aria-label="Colaborador do termo ' + escHtml(t.id) + '"><option value="">Selecione...</option>' + ativos.map(function(e) { return '<option value="' + escHtml(e.id) + '">' + escHtml(e.name) + '</option>'; }).join('') + '</select>' +
+'<button class="btn btn-outline btn-sm" onclick="vincularColaboradorTermo(\'' + t.id + '\')">Vincular</button></div>';
+}).join('');
+}
+document.getElementById('termos-correcoes-info').innerHTML = '<strong>' + (invalidos.length + semVinculo.length) + '</strong> pendência(s)';
+document.getElementById('termos-correcoes-corpo').innerHTML = html;
+box.style.display = '';
+}
+async function vincularColaboradorTermo(id) {
+if (bloquearSeNaoAdmin()) return;
+const sel = document.getElementById('vinc-' + id);
+const colabId = sel ? sel.value : '';
+if (!colabId) { showToast('Selecione o colaborador.'); return; }
+const termos = getData(SK.termos);
+const t = termos.find(function(x) { return x.id === id; });
+if (!t) return;
+try {
+if (window.VP && VP.ready && VP.termoVincularColaborador) await VP.termoVincularColaborador(id, colabId);
+} catch (e) { showToast(mensagemRecusaServidor('vincular o colaborador')); console.warn(e); return; }
+t.colaborador_id = colabId;
+// O vínculo já foi gravado na coluna pelo servidor. Atualiza a cópia local e a base de comparação sem regravar o termo
+// (um termo assinado não aceita mudança no conteúdo, e o colaborador_id do details legado continuaria diferente).
+try { localStorage.setItem(SK.termos, JSON.stringify(termos)); } catch (e) {}
+if (window.VP && VP._baseline && Array.isArray(VP._baseline.termos)) VP._baseline.termos = VP._baseline.termos.map(function(b) { return b.id === id ? Object.assign({}, b, { colaborador_id: colabId }) : b; });
+addLog('Termo Vinculado', 'Termo ' + id + ' vinculado ao colaborador ' + (getData(SK.employees).find(function(e) { return String(e.id) === String(colabId); }) || {}).name + ' por ' + currentUser.name, 'alteracao');
+renderTermos();
+showToast('Colaborador vinculado.');
 }
 // Aplica assinatura / expiração registradas no servidor sobre os termos locais.
 async function sincronizarTermos() {
 if (_sincTermosEmAndamento || !isAdminUser()) return;
-const enviados = getData(SK.termos).filter(function(t) { return t.status === 'enviado'; });
+const enviados = getData(SK.termos).filter(function(t) { return t.status === 'enviado' && !t.deleted_at; });
 if (!enviados.length || !window.VP || !VP.termoAssinatura || !VP.ready) return;
 _sincTermosEmAndamento = true;
 try {
@@ -3685,6 +3744,7 @@ document.getElementById('termo-colab').innerHTML = '<option value="">Selecione..
 document.getElementById('termo-colab').value = preset && preset.colabId ? String(preset.colabId) : '';
 document.getElementById('termo-doc').value = '';
 document.getElementById('termo-tel').value = '';
+erroCampoTermo('termo-doc', ''); erroCampoTermo('termo-tel', '');
 document.getElementById('termo-busca-ativo').value = '';
 document.getElementById('termo-erro').style.display = 'none';
 if (preset && preset.uids) preset.uids.forEach(function(uid) { adicionarItemTermo(uid, true); });
@@ -3752,6 +3812,32 @@ if (!silencioso) { mostrarErroTermo(''); renderItensTermo(); renderSeletorAtivos
 function removerItemTermo(uid) {
 termoDraft.itens = termoDraft.itens.filter(function(i) { return i.asset_uid !== uid; });
 renderItensTermo(); renderSeletorAtivosTermo();
+}
+function erroCampoTermo(id, msg) {
+const inp = document.getElementById(id);
+const el = document.getElementById(id + '-erro');
+if (el) { el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none'; }
+inp.setAttribute('aria-invalid', msg ? 'true' : 'false');
+inp.style.borderColor = msg ? '#dc2626' : '';
+}
+function mascararCampoTermo(id) {
+const inp = document.getElementById(id);
+inp.value = id.indexOf('-doc') !== -1 ? window.DocumentosDomain.formatarCpf(inp.value) : window.DocumentosDomain.formatarTelefone(inp.value);
+if (inp.getAttribute('aria-invalid') === 'true') erroCampoTermo(id, '');
+}
+// Campos continuam opcionais (como antes); se preenchidos, precisam ser válidos.
+function validarCpfTermo(id) {
+id = id || 'termo-doc';
+const v = document.getElementById(id).value.trim();
+const ok = !v || window.DocumentosDomain.validarCpf(v);
+erroCampoTermo(id, ok ? '' : 'CPF inválido');
+return ok;
+}
+function validarTelefoneTermo(id) {
+const v = document.getElementById(id).value.trim();
+const ok = !v || window.DocumentosDomain.validarTelefoneBR(v).valido;
+erroCampoTermo(id, ok ? '' : 'Telefone inválido');
+return ok;
 }
 function mostrarErroTermo(msg) {
 const el = document.getElementById('termo-erro');
@@ -3839,6 +3925,8 @@ if (bloquearSeNaoAdmin()) return;
 mostrarErroTermo('');
 const emp = empDoTermo();
 if (!emp) { mostrarErroTermo('Selecione um colaborador ativo.'); return; }
+const cpfOk = validarCpfTermo(), telOk = validarTelefoneTermo('termo-tel');
+if (!cpfOk || !telOk) { mostrarErroTermo('Corrija os campos destacados antes de salvar.'); return; }
 const v = window.TermosDomain.validarItens(termoDraft.itens);
 if (!v.ok) { mostrarErroTermo(v.erro); return; }
 const permitidos = ativosSelecionaveisTermo().map(function(a) { return a.uid; });
@@ -3897,9 +3985,16 @@ const canal = document.getElementById('termo-envio-canal').value;
 const dest = document.getElementById('termo-envio-destino');
 const aviso = document.getElementById('termo-envio-aviso');
 document.getElementById('termo-envio-destino-label').textContent = canal === 'EMAIL' ? 'E-mail do colaborador' : 'Telefone / WhatsApp do colaborador';
-dest.value = canal === 'EMAIL' ? (t.colaborador_email || '') : (t.colaborador_telefone || '');
+dest.value = canal === 'EMAIL' ? (t.colaborador_email || '') : window.DocumentosDomain.formatarTelefone(t.colaborador_telefone || '');
+erroCampoTermo('termo-envio-destino', '');
 aviso.style.display = dest.value ? 'none' : 'block';
 aviso.textContent = dest.value ? '' : (canal === 'EMAIL' ? 'O colaborador não tem e-mail cadastrado. Informe um para enviar.' : 'O colaborador não tem telefone cadastrado. Informe um para enviar.');
+}
+function mascararDestinoEnvioTermo() {
+if (document.getElementById('termo-envio-canal').value === 'EMAIL') return;
+const inp = document.getElementById('termo-envio-destino');
+inp.value = window.DocumentosDomain.formatarTelefone(inp.value);
+erroCampoTermo('termo-envio-destino', '');
 }
 async function confirmarEnvioTermo() {
 if (bloquearSeNaoAdmin()) return;
@@ -3912,6 +4007,7 @@ const canal = document.getElementById('termo-envio-canal').value;
 const destino = document.getElementById('termo-envio-destino').value.trim();
 const dias = Math.max(1, Math.min(30, parseInt(document.getElementById('termo-envio-dias').value, 10) || window.TermosDomain.VALIDADE_PADRAO_DIAS));
 if (!destino) { showToast('Informe o ' + (canal === 'EMAIL' ? 'e-mail' : 'telefone') + ' do colaborador.'); return; }
+if (canal !== 'EMAIL' && !window.DocumentosDomain.validarTelefoneBR(destino).valido) { erroCampoTermo('termo-envio-destino', 'Telefone inválido'); return; }
 let est;
 try {
 est = window.MovDomain.revalidarAlocacoesTermo(estadoMovimentacao(), t, responsavelAtual());
@@ -3961,6 +4057,102 @@ aplicarMovimentacao(est, [{ chave: SK.termos, valor: termos }]);
 addLog('Termo Cancelado', 'Termo ' + id + ' cancelado; alocações revertidas', 'alteracao');
 showToast('Termo cancelado e alocações revertidas.');
 renderTermos();
+}
+// ---- Editar e excluir termo (spec 006) ----
+let termoEmEdicao = null;
+let termoParaExcluir = null;
+function termoLogAntesDepois(campos) {
+const c = Object.assign({}, campos);
+if ('colaborador_documento' in c) c.colaborador_documento = window.DocumentosDomain.mascararCpf(c.colaborador_documento) || (c.colaborador_documento ? '(inválido)' : '(vazio)');
+return JSON.stringify(c); // CPF mascarado no Log (LGPD)
+}
+function abrirEdicaoTermo(id) {
+if (bloquearSeNaoAdmin()) return;
+const t = getData(SK.termos).find(function(x) { return x.id === id; });
+if (!t || !window.TermosDomain.podeEditarTermo(t, currentUser.role)) { showToast('Somente termos em rascunho podem ser editados.'); return; }
+termoEmEdicao = id;
+document.getElementById('termo-edit-sub').textContent = 'Termo ' + t.id + ' — ' + t.colaborador_nome;
+document.getElementById('termo-edit-doc').value = window.DocumentosDomain.formatarCpf(t.colaborador_documento || '');
+document.getElementById('termo-edit-tel').value = window.DocumentosDomain.formatarTelefone(t.colaborador_telefone || '');
+erroCampoTermo('termo-edit-doc', ''); erroCampoTermo('termo-edit-tel', '');
+document.getElementById('modal-termo-editar').classList.add('active');
+}
+function salvarEdicaoTermo() {
+if (bloquearSeNaoAdmin()) return;
+const termos = getData(SK.termos);
+const t = termos.find(function(x) { return x.id === termoEmEdicao; });
+if (!t) return;
+const r = window.TermosDomain.aplicarEdicaoTermo(t, {
+colaborador_documento: document.getElementById('termo-edit-doc').value.trim(),
+colaborador_telefone: document.getElementById('termo-edit-tel').value.trim()
+}, currentUser, new Date().toISOString());
+if (!r.ok) {
+if (r.erro === 'CPF inválido') erroCampoTermo('termo-edit-doc', r.erro);
+else if (r.erro === 'Telefone inválido') erroCampoTermo('termo-edit-tel', r.erro);
+else showToast(r.erro);
+return;
+}
+const tpl = getData(SK.termoTemplates).find(function(x) { return x.versao === r.termo.template_versao; }) || termoTemplateVigente();
+r.termo.texto = termoTextoRenderizado(r.termo, tpl);
+saveData(SK.termos, termos.map(function(x) { return x.id === t.id ? r.termo : x; }));
+avisarSeServidorRecusar('editar o termo');
+addLog('Termo Editado', 'Termo ' + t.id + ' editado por ' + currentUser.name + '. Antes: ' + termoLogAntesDepois(r.antes) + ' Depois: ' + termoLogAntesDepois(r.depois), 'alteracao');
+fecharModal('modal-termo-editar');
+renderTermos();
+showToast('Termo atualizado.');
+}
+function abrirExclusaoTermo(id) {
+if (bloquearSeNaoAdmin()) return;
+const t = getData(SK.termos).find(function(x) { return x.id === id; });
+if (!t || !window.TermosDomain.podeExcluirTermo(t, currentUser.role)) { showToast('Este termo não pode ser excluído (termo assinado nunca é excluído).'); return; }
+termoParaExcluir = id;
+document.getElementById('termo-excluir-sub').textContent = 'Termo ' + t.id + ' — ' + t.colaborador_nome + '. Os equipamentos voltam a ficar disponíveis (alocações revertidas), os links de assinatura são invalidados e o termo some da lista; fica guardado por 5 anos, consultável pelo Administrador em "Excluídos".';
+document.getElementById('termo-excluir-motivo').value = '';
+document.getElementById('termo-excluir-erro').style.display = 'none';
+document.getElementById('modal-termo-excluir').classList.add('active');
+}
+async function confirmarExclusaoTermo() {
+if (bloquearSeNaoAdmin()) return;
+const erroEl = document.getElementById('termo-excluir-erro');
+const v = window.TermosDomain.validarMotivoExclusao(document.getElementById('termo-excluir-motivo').value);
+if (!v.ok) { erroEl.textContent = v.erro; erroEl.style.display = 'block'; return; }
+const termos = getData(SK.termos);
+const t = termos.find(function(x) { return x.id === termoParaExcluir; });
+if (!t || !window.TermosDomain.podeExcluirTermo(t, currentUser.role)) { showToast('Este termo não pode ser excluído.'); return; }
+const estAntes = estadoMovimentacao(); // para desfazer se o servidor recusar
+try {
+if (window.VP && VP.termoAssinatura && VP.ready) await VP.termoAssinatura.cancelarPendentes(t.id); // invalida links pendentes
+const est = reverterAlocacoesDoTermo(estadoMovimentacao(), t, 'Termo ' + t.id + ' excluído; alocação revertida.');
+const excluido = window.TermosDomain.marcarExcluido(t, currentUser, v.motivo, new Date().toISOString());
+aplicarMovimentacao(est, [{ chave: SK.termos, valor: termos.map(function(x) { return x.id === t.id ? excluido : x; }) }]);
+} catch (e) { showToast(e.message || 'Não foi possível excluir o termo.'); return; }
+// Se o servidor recusar a gravação, desfaz tudo (devolução incluída) em vez de deixar equipamentos devolvidos sem termo excluído.
+if (window.VP && VP.enabled && VP.ready && VP.whenSaved) {
+const resultados = await VP.whenSaved();
+if ((resultados || []).some(function(r) { return r === false; })) {
+aplicarMovimentacao(estAntes, [{ chave: SK.termos, valor: termos }]);
+fecharModal('modal-termo-excluir');
+renderTermos();
+showToast(mensagemRecusaServidor('excluir o termo'));
+return;
+}
+}
+addLog('Termo Excluído', 'Termo ' + t.id + ' excluído por ' + currentUser.name + '. Motivo: ' + v.motivo, 'exclusao');
+fecharModal('modal-termo-excluir');
+renderTermos();
+if (document.getElementById('page-alocacoes').classList.contains('active')) renderAlocacoes();
+showToast('Termo excluído. Fica guardado por 5 anos.');
+}
+// Recusa do servidor por permissão/regra: mensagem clara e o estado local é desfeito por quem chamou.
+function mensagemRecusaServidor(acao, desfeito) {
+return 'O servidor recusou ao ' + acao + '. ' + (desfeito === false ? 'A alteração não foi gravada: atualize a página para voltar ao estado salvo e confirme seu perfil de acesso.' : 'Nada foi alterado. Atualize a página e confirme seu perfil de acesso.');
+}
+// Depois de uma gravação local, avisa se o servidor (RLS/gatilho) recusou; a tela volta ao estado salvo ao atualizar.
+async function avisarSeServidorRecusar(acao) {
+if (!(window.VP && VP.enabled && VP.ready && VP.whenSaved)) return false;
+const resultados = await VP.whenSaved();
+if ((resultados || []).some(function(r) { return r === false; })) { showToast(mensagemRecusaServidor(acao, false)); return true; }
+return false;
 }
 // PDF do termo (com evidências da assinatura quando assinado).
 async function baixarPdfTermo(id) {
@@ -5182,7 +5374,34 @@ origem: 'sistema',
 created_at: t.created_at
 });
 });
-return auto;
+const gravados = {};
+getData(SK.assetHistory).forEach(function(h) { gravados[h.id] = true; });
+return auto.filter(function(a) { return !gravados[a.id]; }).map(function(a) { a._virtual = true; return a; });
+}
+// Histórico visível ao perfil: gravados (excluídos só para o Administrador) + automáticos ainda não gravados.
+function historicoCompleto() {
+const perfil = currentUser ? currentUser.role : undefined;
+const gravados = window.HistoricoEdicaoDomain.registrosVisiveis(getData(SK.assetHistory), perfil);
+return gravados.concat(gerarHistoricoAutomatico()).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+}
+// Registros automáticos já encerrados viram registros reais (uma vez por sessão, só equipe), ignorando duplicados.
+let _materializouHistorico = false;
+async function materializarHistoricoAutomatico() {
+if (_materializouHistorico || !isStaffUser() || !window.VP || !VP.ready || !VP.historicoMaterializar) return;
+_materializouHistorico = true;
+try {
+const novos = window.HistoricoEdicaoDomain.materializarAutomaticos({
+alocacoes: getData(SK.allocations), chamados: JSON.parse(localStorage.getItem(SK.tickets) || '[]'),
+ativos: getData(SK.assets), colaboradores: getData(SK.employees), existentes: getData(SK.assetHistory),
+textos: { data: function(d) { return new Date(d).toLocaleDateString('pt-BR'); }, statusChamado: function(st) { return STATUS_CHAMADO[st] ? STATUS_CHAMADO[st].label : st; } }
+});
+if (!novos.length) return;
+if (!(await VP.historicoMaterializar(novos))) { _materializouHistorico = false; return; }
+const atual = getData(SK.assetHistory);
+try { localStorage.setItem(SK.assetHistory, JSON.stringify(atual.concat(novos.filter(function(n) { return !atual.some(function(a) { return a.id === n.id; }); })))); } catch (e) {}
+if (VP._baseline) VP._baseline.assetHistory = (Array.isArray(VP._baseline.assetHistory) ? VP._baseline.assetHistory : []).concat(novos);
+if (document.getElementById('page-historico').classList.contains('active')) renderHistorico();
+} catch (e) { _materializouHistorico = false; console.warn('Não foi possível materializar o histórico automático:', e); }
 }
 function aplicarFiltrosHistorico() {
 filtrosHistorico.dataIni = document.getElementById('f-hist-data-ini').value;
@@ -5237,13 +5456,12 @@ if (valorAtualTipo) selectTipo.value = valorAtualTipo;
 }
 }
 function renderHistorico() {
+materializarHistoricoAutomatico();
 popularSelectsHistorico();
 atualizarFiltrosHistoricoDropdowns();
 const search = document.getElementById('hist-search') ? document.getElementById('hist-search').value.toLowerCase() : '';
 const filtroAtivo = document.getElementById('hist-filtro-ativo') ? document.getElementById('hist-filtro-ativo').value : 'todos';
-const manual = getData(SK.assetHistory);
-const automatico = gerarHistoricoAutomatico();
-let historico = manual.concat(automatico).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+let historico = historicoCompleto();
 if (filtroAtivo !== 'todos') historico = historico.filter(function(h) { return h.asset_uid === filtroAtivo; });
 if (filtrosHistorico.tipoDispositivo !== 'todos') {
 historico = historico.filter(function(h) {
@@ -5286,15 +5504,22 @@ const termoHist = h.termo_id ? (getData(SK.termos).find(function(t) { return t.i
 const termoBadgeHist = h.termo_id ? ' <span class="badge badge-' + (termoHist && termoHist.status === 'assinado' ? 'available' : 'maintenance') + '" style="margin-left: 6px;" title="Termo de origem">📄 Termo ' + h.termo_id + (termoHist ? ' — ' + termoStatusLabel(termoHist.status) : '') + '</span>' : '';
 const origemBadgeFinal = origemBadge + termoBadgeHist;
 let acoes = '';
-if (isAdmin && !isSistema) {
-acoes = '<div class="btn-group" style="margin-top: 12px; justify-content: flex-start;"><button class="btn btn-outline btn-sm" onclick="editarHistorico(\'' + h.id + '\')"><span aria-hidden="true">✏️</span> Editar Parecer</button> <button class="btn btn-danger-outline btn-sm" onclick="excluirHistorico(\'' + h.id + '\')"><span aria-hidden="true">🗑️</span> Excluir</button></div>';
+const podeEditarReg = window.HistoricoEdicaoDomain.podeEditarRegistro(h, currentUser && currentUser.role);
+const versoes = h._versions || [];
+if (podeEditarReg || versoes.length) {
+acoes = '<div class="btn-group" style="margin-top: 12px; justify-content: flex-start;">' +
+(podeEditarReg ? '<button class="btn btn-outline btn-sm" onclick="editarHistorico(\'' + h.id + '\')"><span aria-hidden="true">✏️</span> Editar Parecer</button> <button class="btn btn-danger-outline btn-sm" onclick="excluirHistorico(\'' + h.id + '\')"><span aria-hidden="true">🗑️</span> Excluir</button> ' : '') +
+(versoes.length && isAdmin ? '<button class="btn btn-outline btn-sm" onclick="verVersoesHistorico(\'' + h.id + '\')">Versões (' + versoes.length + ')</button>' : '') + '</div>';
 }
+const editorReg = h._edited_by ? (getData(SK.employees).find(function(e) { return String(e.id) === String(h._edited_by); }) || {}).name : '';
+const seloEditado = h._edited_at ? ' <span class="badge badge-assigned" style="margin-left: 6px;" title="Editado' + (editorReg ? ' por ' + escHtml(editorReg) : '') + ' em ' + new Date(h._edited_at).toLocaleString('pt-BR') + '">Editado</span>' : '';
+const seloExcluido = h._deleted_at ? ' <span class="badge badge-discarded" style="margin-left: 6px;" title="' + escHtml(h._delete_reason || '') + '">Excluído</span>' : '';
 const fotosArr = (h.fotos && h.fotos.length) ? h.fotos : (h.foto ? [h.foto] : []);
 const fotoHtml = fotosArr.length ? '<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px;">' + fotosArr.map(function(f) {
 return '<div style="width: 100px; height: 100px; border-radius: 8px; overflow: hidden; cursor: zoom-in;" role="button" tabindex="0" aria-label="Ampliar foto do equipamento" onclick="abrirFotoHistoricoLightbox(this)" onkeydown="onCardKeydown(event)"><img src="' + escUrl(f) + '" alt="Foto do equipamento" style="width: 100%; height: 100%; object-fit: cover; display: block;"></div>';
 }).join('') + '</div>' : '';
 const usuarioAnteriorHtml = '<span style="background: rgba(245, 197, 24, 0.15); color: var(--text-primary); padding: 2px 8px; border-radius: 6px; font-weight: 700; border: 1px solid rgba(245, 197, 24, 0.45);">' + escHtml(h.usuario_anterior) + '</span>';
-return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + escHtml(h.asset_uid) + (h.asset_desc ? ' — ' + escHtml(h.asset_desc) : '') + '</div><div class="ticket-subject" style="font-size: 13px;">' + tipoLabels[h.tipo] + origemBadgeFinal + '</div></div>' + condicaoBadge + '</div><div style="font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--text-primary); white-space: pre-wrap;">' + escHtml(h.parecer) + '</div><div class="ticket-meta"><div class="ticket-meta-item">👤 Usuário anterior: ' + usuarioAnteriorHtml + (h.usuario_novo ? ' → Novo usuário: ' + escHtml(h.usuario_novo) : '') + '</div><div class="ticket-meta-item">✍️ Registrado por: ' + escHtml(h.autor) + (h.autor_role === 'sistema' ? '' : ' (' + roleLabel(h.autor_role) + ')') + '</div><div class="ticket-meta-item">📅 ' + new Date(h.created_at).toLocaleString('pt-BR') + '</div></div>' + fotoHtml + acoes + '</div>';
+return '<div class="ticket-card" style="cursor: default;"><div class="ticket-header"><div><div class="ticket-id">' + escHtml(h.asset_uid) + (h.asset_desc ? ' — ' + escHtml(h.asset_desc) : '') + '</div><div class="ticket-subject" style="font-size: 13px;">' + tipoLabels[h.tipo] + origemBadgeFinal + seloEditado + seloExcluido + '</div></div>' + condicaoBadge + '</div><div style="font-size: 13px; line-height: 1.5; margin: 8px 0; color: var(--text-primary); white-space: pre-wrap;">' + escHtml(h.parecer) + '</div><div class="ticket-meta"><div class="ticket-meta-item">👤 Usuário anterior: ' + usuarioAnteriorHtml + (h.usuario_novo ? ' → Novo usuário: ' + escHtml(h.usuario_novo) : '') + '</div><div class="ticket-meta-item">✍️ Registrado por: ' + escHtml(h.autor) + (h.autor_role === 'sistema' ? '' : ' (' + roleLabel(h.autor_role) + ')') + '</div><div class="ticket-meta-item">📅 ' + new Date(h.created_at).toLocaleString('pt-BR') + '</div></div>' + fotoHtml + acoes + '</div>';
 }).join('');
 }
 function abrirFotoHistoricoLightbox(el) {
@@ -5310,9 +5535,7 @@ const jsPDF = window.jspdf.jsPDF;
 const doc = new jsPDF();
 const search = document.getElementById('hist-search') ? document.getElementById('hist-search').value.toLowerCase() : '';
 const filtroAtivo = document.getElementById('hist-filtro-ativo') ? document.getElementById('hist-filtro-ativo').value : 'todos';
-const manual = getData(SK.assetHistory);
-const automatico = gerarHistoricoAutomatico();
-let historico = manual.concat(automatico).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+let historico = historicoCompleto();
 if (filtroAtivo !== 'todos') historico = historico.filter(function(h) { return h.asset_uid === filtroAtivo; });
 if (filtrosHistorico.tipoDispositivo !== 'todos') {
 historico = historico.filter(function(h) {
@@ -5372,9 +5595,7 @@ showToast('PDF exportado com sucesso!');
 function exportarHistoricoExcel() {
 const search = document.getElementById('hist-search') ? document.getElementById('hist-search').value.toLowerCase() : '';
 const filtroAtivo = document.getElementById('hist-filtro-ativo') ? document.getElementById('hist-filtro-ativo').value : 'todos';
-const manual = getData(SK.assetHistory);
-const automatico = gerarHistoricoAutomatico();
-let historico = manual.concat(automatico).sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+let historico = historicoCompleto();
 if (filtroAtivo !== 'todos') historico = historico.filter(function(h) { return h.asset_uid === filtroAtivo; });
 if (filtrosHistorico.tipoDispositivo !== 'todos') {
 historico = historico.filter(function(h) {
@@ -5426,32 +5647,67 @@ link.download = 'historico_ativos_' + new Date().toISOString().split('T')[0] + '
 link.click();
 showToast('Excel exportado com sucesso!');
 }
+let historicoEmEdicao = null;
+let historicoParaExcluir = null;
+function registroHistoricoPorId(id) {
+return getData(SK.assetHistory).find(function(x) { return x.id === id; });
+}
 function editarHistorico(id) {
-if (id.indexOf('AUTO-') === 0) { showToast('Registros gerados automaticamente pelo sistema não podem ser editados aqui. Edite o chamado ou a alocação de origem.'); return; }
-if (!currentUser || currentUser.role !== 'admin') { showToast('Apenas administradores podem editar registros de histórico.'); return; }
-const historico = getData(SK.assetHistory);
-const h = historico.find(function(x) { return x.id === id; });
+const h = registroHistoricoPorId(id);
+if (!h || !window.HistoricoEdicaoDomain.podeEditarRegistro(h, currentUser && currentUser.role)) { showToast('Apenas o Administrador edita registros gravados do histórico.'); return; }
+historicoEmEdicao = id;
+document.getElementById('hist-edit-sub').textContent = h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '. Só o parecer pode ser editado; a versão anterior fica guardada.';
+document.getElementById('hist-edit-parecer').value = h.parecer || '';
+document.getElementById('hist-edit-erro').style.display = 'none';
+document.getElementById('modal-hist-editar').classList.add('active');
+}
+function salvarEdicaoHistorico() {
+const h = registroHistoricoPorId(historicoEmEdicao);
+const erroEl = document.getElementById('hist-edit-erro');
 if (!h) return;
-const novoParecer = prompt('Editar parecer/observações do registro:', h.parecer);
-if (novoParecer === null) return;
-const parecerLimpo = novoParecer.trim();
-if (!parecerLimpo) { showToast('O parecer não pode ficar vazio'); return; }
-h.parecer = parecerLimpo;
+const r = window.HistoricoEdicaoDomain.aplicarEdicao(h, { parecer: document.getElementById('hist-edit-parecer').value }, currentUser);
+if (!r.ok) { erroEl.textContent = r.erro; erroEl.style.display = 'block'; return; }
+const historico = getData(SK.assetHistory).map(function(x) { return x.id === h.id ? r.registro : x; });
+r.registro._edited_at = new Date().toISOString(); r.registro._edited_by = currentUser.employee_id || null; // selo otimista; o servidor grava a versão e a data
 saveData(SK.assetHistory, historico);
-addLog('Histórico Editado', 'Registro de histórico do ativo ' + h.asset_uid + ' foi editado por ' + currentUser.name, 'alteracao');
+avisarSeServidorRecusar('editar o registro do histórico');
+addLog('Histórico Editado', 'Registro ' + h.id + ' do ativo ' + h.asset_uid + ' editado por ' + currentUser.name + '. Antes: ' + JSON.stringify(r.antes) + ' Depois: ' + JSON.stringify(r.depois), 'alteracao');
+fecharModal('modal-hist-editar');
 showToast('Registro atualizado com sucesso!');
 renderHistorico();
 }
+function verVersoesHistorico(id) {
+const h = registroHistoricoPorId(id);
+if (!h || !(h._versions || []).length) return;
+document.getElementById('hist-versoes-lista').innerHTML = h._versions.slice().reverse().map(function(v) {
+return '<div style="padding: 8px 0; border-bottom: 1px solid var(--border-subtle, #d1d5db);"><div style="font-size: 11px; color: var(--text-muted);">Substituída em ' + new Date(v.em).toLocaleString('pt-BR') + '</div><div style="white-space: pre-wrap;">' + escHtml(v.parecer || '') + '</div></div>';
+}).join('');
+document.getElementById('modal-hist-versoes').classList.add('active');
+}
 function excluirHistorico(id) {
-if (id.indexOf('AUTO-') === 0) { showToast('Registros gerados automaticamente pelo sistema não podem ser excluídos aqui.'); return; }
-if (!currentUser || currentUser.role !== 'admin') { showToast('Apenas administradores podem excluir registros de histórico.'); return; }
-if (!confirm('Confirmar exclusão deste registro de histórico? Esta ação não pode ser desfeita.')) return;
-let historico = getData(SK.assetHistory);
-const h = historico.find(function(x) { return x.id === id; });
-historico = historico.filter(function(x) { return x.id !== id; });
-saveData(SK.assetHistory, historico);
-addLog('Histórico Excluído', 'Registro de histórico do ativo ' + (h ? h.asset_uid : '') + ' foi excluído por ' + currentUser.name, 'exclusao');
-showToast('Registro excluído com sucesso!');
+const h = registroHistoricoPorId(id);
+const motivo = window.HistoricoEdicaoDomain.podeExcluirRegistro(h, { perfil: currentUser && currentUser.role, alocacoes: getData(SK.allocations), termos: getData(SK.termos) });
+if (!motivo.ok) { showToast(motivo.motivo); return; }
+historicoParaExcluir = id;
+document.getElementById('hist-excluir-sub').textContent = h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '. A exclusão não desfaz a movimentação no ativo; o registro fica guardado por 5 anos, visível só ao Administrador.';
+document.getElementById('hist-excluir-motivo').value = '';
+document.getElementById('hist-excluir-erro').style.display = 'none';
+document.getElementById('modal-hist-excluir').classList.add('active');
+}
+function confirmarExclusaoHistorico() {
+const h = registroHistoricoPorId(historicoParaExcluir);
+const erroEl = document.getElementById('hist-excluir-erro');
+if (!h) return;
+const permitido = window.HistoricoEdicaoDomain.podeExcluirRegistro(h, { perfil: currentUser && currentUser.role, alocacoes: getData(SK.allocations), termos: getData(SK.termos) });
+if (!permitido.ok) { erroEl.textContent = permitido.motivo; erroEl.style.display = 'block'; return; }
+let marcado;
+try { marcado = window.HistoricoEdicaoDomain.marcarRegistroExcluido(h, document.getElementById('hist-excluir-motivo').value, new Date().toISOString()); }
+catch (e) { erroEl.textContent = e.message; erroEl.style.display = 'block'; return; }
+saveData(SK.assetHistory, getData(SK.assetHistory).map(function(x) { return x.id === h.id ? marcado : x; }));
+avisarSeServidorRecusar('excluir o registro do histórico');
+addLog('Histórico Excluído', 'Registro ' + h.id + ' do ativo ' + h.asset_uid + ' excluído por ' + currentUser.name + '. Motivo: ' + marcado._delete_reason, 'exclusao');
+fecharModal('modal-hist-excluir');
+showToast('Registro excluído. Fica guardado por 5 anos.');
 renderHistorico();
 }
 function importarHistoricoClickUp(input) {
@@ -5982,6 +6238,7 @@ notifPollInterval = setInterval(executarVerificacoesNotificacao, 10000);
 }
 function executarVerificacoesNotificacao() {
 if (!currentUser) return;
+carregarLeiturasNotificacoes();
 checkLowStockAlerts();
 checkSLAAlerts();
 checkChecklistPendingAlerts();
@@ -6004,6 +6261,8 @@ level: opts.level || 'info',
 title: opts.title,
 message: opts.message,
 page: opts.page || null,
+item_id: opts.item_id || null,
+status_estoque: opts.status_estoque || null,
 read: false,
 created_at: new Date().toISOString()
 };
@@ -6014,11 +6273,35 @@ renderNotifBadge();
 const dd = document.getElementById('notif-dropdown');
 if (dd && dd.classList.contains('show')) renderNotifList();
 }
+// Notificações de gestão (estoque) só aparecem para a equipe: Administrador e Técnico (issue #55, specs/006).
+// "Marcar todas como lidas" e "Limpar" agem só sobre o que o perfil logado enxerga;
+// o estado "lida" continua compartilhado entre os usuários que veem a mesma notificação.
+function perfilNotificacoes() { return currentUser ? currentUser.role : undefined; }
+// Lida/Limpar por usuário (spec 006): vale quando a tabela de leituras existe; senão segue o modo antigo (global).
+let leiturasNotif = [];
+let leiturasNotifCarregadas = false;
+function leiturasPorUsuarioAtivas() { return !!(window.VP && VP.leituras && VP.leituras.disponivel()); }
+function listaNotificacoesDoUsuario() {
+const lista = getData(SK.notifications);
+return leiturasPorUsuarioAtivas()
+? window.NotificacoesDomain.aplicarLeituras(lista, leiturasNotif, perfilNotificacoes())
+: window.NotificacoesDomain.notificacoesVisiveis(lista, perfilNotificacoes());
+}
+async function carregarLeiturasNotificacoes() {
+if (leiturasNotifCarregadas || !leiturasPorUsuarioAtivas()) return;
+try { leiturasNotif = (await VP.leituras.carregar()) || []; leiturasNotifCarregadas = true; renderNotifBadge(); }
+catch (e) { console.warn('Leituras de notificação indisponíveis:', e); }
+}
+function gravarLeiturasNotificacoes() {
+if (!leiturasPorUsuarioAtivas()) return;
+VP.leituras.gravar(leiturasNotif).catch(function(e) { console.warn('Não foi possível gravar as leituras:', e); showToast(mensagemRecusaServidor('salvar as notificações lidas')); });
+}
 function renderNotifBadge() {
 const badge = document.getElementById('notif-badge');
 if (!badge) return;
-const list = getData(SK.notifications);
-const unread = list.filter(function(n) { return !n.read; }).length;
+const unread = leiturasPorUsuarioAtivas()
+? window.NotificacoesDomain.contarNaoLidasUsuario(getData(SK.notifications), leiturasNotif, perfilNotificacoes())
+: window.NotificacoesDomain.contarNaoLidas(getData(SK.notifications), perfilNotificacoes());
 if (unread > 0) { badge.textContent = unread > 99 ? '99+' : String(unread); badge.classList.add('show'); }
 else { badge.classList.remove('show'); }
 }
@@ -6050,7 +6333,7 @@ return 'há ' + d + 'd';
 function renderNotifList() {
 const container = document.getElementById('notif-list');
 if (!container) return;
-const list = getData(SK.notifications);
+const list = listaNotificacoesDoUsuario();
 if (list.length === 0) { container.innerHTML = '<div class="notif-empty">Nenhuma notificação no momento</div>'; return; }
 container.innerHTML = list.map(function(n) {
 const icon = n.level === 'danger' ? '🔴' : (n.level === 'warning' ? '🟡' : '🔔');
@@ -6065,8 +6348,13 @@ function abrirNotificacao(id) {
 const list = getData(SK.notifications);
 const n = list.find(function(x) { return x.id === id; });
 if (!n) return;
+if (leiturasPorUsuarioAtivas()) {
+leiturasNotif = window.NotificacoesDomain.marcarLidas(leiturasNotif, [id], VP.user.id);
+gravarLeiturasNotificacoes();
+} else {
 n.read = true;
 saveData(SK.notifications, list);
+}
 renderNotifBadge();
 renderNotifList();
 if (n.page) {
@@ -6078,39 +6366,50 @@ document.getElementById('notif-dropdown').classList.remove('show');
 }
 }
 function marcarTodasNotificacoesLidas() {
-const list = getData(SK.notifications);
-list.forEach(function(n) { n.read = true; });
-saveData(SK.notifications, list);
+if (leiturasPorUsuarioAtivas()) {
+leiturasNotif = window.NotificacoesDomain.marcarLidas(leiturasNotif, listaNotificacoesDoUsuario().map(function(n) { return n.id; }), VP.user.id);
+gravarLeiturasNotificacoes();
+} else {
+saveData(SK.notifications, window.NotificacoesDomain.marcarVisiveisLidas(getData(SK.notifications), perfilNotificacoes()));
+}
 renderNotifBadge();
 renderNotifList();
 }
 function limparNotificacoes() {
-saveData(SK.notifications, []);
+if (leiturasPorUsuarioAtivas()) {
+leiturasNotif = window.NotificacoesDomain.limparVisiveis(getData(SK.notifications), leiturasNotif, perfilNotificacoes(), VP.user.id);
+gravarLeiturasNotificacoes();
+} else {
+saveData(SK.notifications, window.NotificacoesDomain.removerVisiveis(getData(SK.notifications), perfilNotificacoes()));
+}
 renderNotifBadge();
 renderNotifList();
 }
 
 /* ---------- ALERTAS DE ESTOQUE BAIXO ---------- */
+// Um alerta por evento (issue #55): a decisão usa a lista compartilhada de notificações,
+// não o localStorage de cada navegador, então não há alerta duplicado entre administradores.
+function publicarAlertaEstoque(item) {
+if (!item || !currentUser || currentUser.role === 'user') return;
+const lista = getData(SK.notifications);
+if (item.status !== 'Baixo' && item.status !== 'Esgotado') {
+const restante = window.NotificacoesDomain.removerAlertasResolvidos(lista, item.id);
+if (restante.length !== lista.length) { saveData(SK.notifications, restante); renderNotifBadge(); }
+return;
+}
+if (!window.NotificacoesDomain.devePublicarAlertaEstoque(lista, item.id, item.status)) return;
+const nome = (item.type === 'pelicula' ? 'Película' : 'Tinta') + ' ' + item.model + ' (' + item.specifics + ')';
+const esgotado = item.status === 'Esgotado';
+pushNotification({ type: 'estoque', level: esgotado ? 'danger' : 'warning', title: esgotado ? 'Estoque esgotado' : 'Estoque baixo',
+message: esgotado ? nome + ' está esgotada no estoque.' : nome + ' com apenas ' + item.quantity + ' unidade(s) restante(s).',
+page: 'estoque', item_id: item.id, status_estoque: item.status });
+}
 function checkLowStockAlerts() {
 if (!currentUser || currentUser.role === 'user') return;
-const supplies = getData(SK.supplies);
-supplies.forEach(function(s) {
-const nome = (s.type === 'pelicula' ? 'Película' : 'Tinta') + ' ' + s.model + ' (' + s.specifics + ')';
-if (s.status === 'Esgotado') {
-pushNotification({ dedupKey: 'stock-esgotado-' + s.id, dedupMinutes: 360, type: 'estoque', level: 'danger', title: 'Estoque esgotado', message: nome + ' está esgotada no estoque.', page: 'estoque' });
-} else if (s.status === 'Baixo') {
-pushNotification({ dedupKey: 'stock-baixo-' + s.id, dedupMinutes: 360, type: 'estoque', level: 'warning', title: 'Estoque baixo', message: nome + ' com apenas ' + s.quantity + ' unidade(s) restante(s).', page: 'estoque' });
-}
-});
+getData(SK.supplies).forEach(publicarAlertaEstoque);
 }
 function verificarEstoqueBaixoItem(item, statusAnterior) {
-if (!item) return;
-const nome = (item.type === 'pelicula' ? 'Película' : 'Tinta') + ' ' + item.model + ' (' + item.specifics + ')';
-if (item.status === 'Esgotado') {
-pushNotification({ dedupKey: 'stock-esgotado-' + item.id, dedupMinutes: 360, type: 'estoque', level: 'danger', title: 'Estoque esgotado', message: nome + ' está esgotada no estoque.', page: 'estoque' });
-} else if (item.status === 'Baixo') {
-pushNotification({ dedupKey: 'stock-baixo-' + item.id, dedupMinutes: 360, type: 'estoque', level: 'warning', title: 'Estoque baixo', message: nome + ' com apenas ' + item.quantity + ' unidade(s) restante(s).', page: 'estoque' });
-}
+publicarAlertaEstoque(item);
 }
 
 /* ---------- LEMBRETES DE SLA ---------- */
