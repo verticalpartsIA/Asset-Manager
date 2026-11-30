@@ -173,7 +173,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
-- [ ] **T033** Rodar o script de RLS por perfil (`supabase/tests/spec-006-rls.sql`) e a paridade CPF/telefone no banco.
+- [ ] **T033** Rodar o script de RLS por perfil (`supabase/tests/spec-006-rls.test.sql`) e a paridade CPF/telefone no banco. **Parte 1 feita em 2026-11-30 (só leitura):** paridade de CPF/telefone 14/14 em produção; código normalizado das 6 funções, assinatura das 11 políticas e dos 5 gatilhos **idênticos** aos do banco de teste local (onde o script passa 58/58); RLS ligada nas 4 tabelas; `authenticated` sem DELETE em `termos` e `asset_history_entries`. **Parte 2 pendente:** o teste de comportamento por perfil (escritas dentro de um bloco único que termina em erro proposital, para desfazer tudo) exige a confirmação destrutiva explícita do usuário.
   - Depende de: T032
   - Pronto quando: todos os casos do script passam (inclusive a purga conseguir deletar vencidos). (~1 h)
 
