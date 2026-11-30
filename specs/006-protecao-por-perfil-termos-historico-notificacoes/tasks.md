@@ -46,7 +46,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Pronto quando: cobre FR10; o limite de tamanho do arquivo está explícito no cabeçalho. (~1,5 h)
 
 - [x] **T006** Migration M6: `purgar_excluidos()` (liga a variável local `asset_manager.purga` antes de deletar, para passar pelos gatilhos) e agendamento por `pg_cron` apenas se a extensão existir; nunca apaga termo assinado.
-  - Arquivo: `supabase/migrations/20261201100500_asset_manager_retencao_purga.sql`
+  - Arquivo: `supabase/migrations/20261130003739_asset_manager_retencao_purga.sql`
   - Depende de: T002, T003
   - Pronto quando: a função só atinge `retain_until < now()` de registros excluídos logicamente e consegue de fato deletar (o gatilho a deixa passar). (~1,5 h)
 
@@ -169,7 +169,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 
 ## Fase 5 — Aplicação e validação
 
-- [ ] **T032** Aplicar M1→M6 em produção (**M1 a M5 aplicadas (20261129200507, 20261129202627, 20261129213348, 20261129215023, 20261130000239); falta M6**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
+- [x] **T032** Aplicar M1→M6 em produção (**M1 a M6 aplicadas em 2026-11-29/30 (20261129200507, 20261129202627, 20261129213348, 20261129215023, 20261130000239, 20261130003739); falta só a M7, que é a T036**), **uma por vez, com autorização explícita do usuário**, anotando contagens antes e depois de cada cópia de dados.
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
