@@ -23,7 +23,7 @@ usuário reusa `public.profiles` — nada em `public` é alterado.
 | `20261129215023_asset_manager_notificacoes_tabelas.sql` | ✅ | Spec 006 / M4: `notificacoes` (audiência equipe/todos/usuario) e `notificacao_leituras` (lida/limpa por usuário), cópia de `notifications`. Aplicada em 2026-11-29 (versão 20261129215023): 60 notificações copiadas de 60 (todas de estoque → equipe), `details` idêntico, origem preservada. Advisor sem alertas novos. |
 | `20261130000239_asset_manager_storage_anexos.sql` | ✅ | Spec 006 / M5: bucket privado `am-anexos` (10 MB por arquivo; JPG, PNG, WEBP e PDF) e 4 políticas de `storage.objects`. Aplicada em 2026-11-30 (versão 20261130000239); os buckets `admissao-documentos` e `avatars` seguem intactos. Limite de 10 MB provisório: conferir com a cota do plano. |
 | `20261130003739_asset_manager_retencao_purga.sql` | ✅ | Spec 006 / M6: `purgar_excluidos()` (retenção de 5 anos; só o `service_role` executa) e job `am_purgar_excluidos` às 03:41 (UTC) todo dia. Aplicada em 2026-11-30 (versão 20261130003739); a primeira execução apagou 0 registros (nada excluído ainda). |
-| `20261201100600_asset_manager_app_state_fecha_colecoes.sql` | ⏳ | Spec 006 / M7: fecha `termos`/`assetHistory`/`notifications` no `app_state`. **Aplicar POR ÚLTIMO**, depois do cliente novo no ar. |
+| `20261202194405_asset_manager_app_state_fecha_colecoes.sql` | ✅ | Spec 006 / M7: `termos`, `assetHistory` e `notifications` passam a ser lidas só por Administrador no `app_state` (backup) e `notifications` sai da escrita aberta. Aplicada em 2026-12-02 (versão 20261202194405), depois do deploy do cliente novo e de confirmar que o `app_state` das 3 coleções não recebia gravações desde antes das migrations. Backups intactos (3 termos, 15 registros de histórico, 60 notificações). |
 
 ## Como aplicar
 
@@ -74,6 +74,17 @@ select * from asset_manager.termos_dados_invalidos;                             
 - `supabase/tests/spec-006-rls.test.sql` — 58 verificações de RLS, gatilhos, purga e paridade de CPF/telefone, tudo
   dentro de uma transação desfeita no fim. Esperado: `falhas = 0`. Rode com `psql -f` num branch ou depois de aplicar.
 - Advisor de segurança do Supabase depois de cada migration (esperado: 0 achados).
+
+### Teste de comportamento em produção (T033, 2026-12-02)
+`supabase/tests/gen-spec-006-prod-rollback.py <id_admin> <id_colaborador_dono_de_termo> <id_colaborador_sem_termo>` gera um
+único bloco `DO` que usa perfis reais, troca de papel (`anon` e `authenticated`) e termina em erro proposital (rollback
+total). **Resultado em produção: `falhas=0 total=45`**, depois do qual não sobrou linha de teste e os 3 termos reais
+seguiram intactos. Cobre: anônimo sem leitura; colaborador vê só os próprios termos e não vê alerta de estoque; não edita,
+não cria termo nem alerta de equipe; só grava a própria leitura; Administrador edita rascunho, não grava CPF/telefone
+inválido, não apaga fisicamente, não altera nem exclui termo assinado; sincronização `enviado → assinado`; exclusão
+lógica com motivo, autor e retenção de 5 anos; histórico com versões, campos estruturais protegidos e exclusão
+bloqueada quando ligado a termo assinado; purga dos vencidos. **Não há perfil Técnico em produção** (só Administrador,
+Colaborador e Líder): o Técnico é coberto apenas pelo teste local (`spec-006-rls.test.sql`).
 
 ### Reversão
 Cada migration traz a reversão no cabeçalho. Ordem inversa (M7 → M1). Como a origem do `app_state` nunca é apagada, a

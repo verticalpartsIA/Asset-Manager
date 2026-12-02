@@ -51,7 +51,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Pronto quando: a função só atinge `retain_until < now()` de registros excluídos logicamente e consegue de fato deletar (o gatilho a deixa passar). (~1,5 h)
 
 - [x] **T007** Migration M7: tira `notifications` da escrita aberta do `app_state` e restringe a leitura de `termos`, `assetHistory` e `notifications` a `is_admin()` (backup). **Escrita agora, aplicação só em T036.**
-  - Arquivo: `supabase/migrations/20261201100600_asset_manager_app_state_fecha_colecoes.sql`
+  - Arquivo: `supabase/migrations/20261202194405_asset_manager_app_state_fecha_colecoes.sql`
   - Depende de: T002, T003, T004
   - Pronto quando: o cabeçalho diz em letras claras "aplicar por último, depois de T035 e T034"; reversão recria as políticas de `20261129170000`. (~1 h)
 
@@ -173,11 +173,10 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
-- [ ] **T033** Rodar o script de RLS por perfil (`supabase/tests/spec-006-rls.sql`) e a paridade CPF/telefone no banco.
-  - Depende de: T032
-  - Pronto quando: todos os casos do script passam (inclusive a purga conseguir deletar vencidos). (~1 h)
+- [x] **T033** Rodar o script de RLS por perfil e a paridade CPF/telefone no banco. **Concluída em 2026-12-02.** Parte 1 (só leitura): paridade 14/14; código normalizado das 6 funções, assinatura das 11 políticas e dos 5 gatilhos idênticos aos do banco de teste local; RLS ligada; `authenticated` sem DELETE em `termos` e `asset_history_entries`. Parte 2 (bloco único com rollback, confirmação destrutiva dada pelo usuário): **`falhas=0 total=45`** em produção, sem resíduo (gerador: `supabase/tests/gen-spec-006-prod-rollback.py`). Limite: **não existe perfil Técnico em produção**, então esse perfil só foi testado localmente (58/58).
+  - Depende de: T032. Pronto quando: todos os casos passam. (feito)
 
-- [ ] **T034** Checklist manual dos cenários de aceitação da spec, no site logado (SSO), com Administrador, Técnico e Usuário:
+- [x] **T034** Checklist manual dos cenários de aceitação da spec, no site logado (SSO), com Administrador, Técnico e Usuário: **Validado pelo usuário em 2026-12-02 (\"roteiro ok\"); sem usuário Técnico em produção, a seção C não foi executada.**
   1. Técnico tenta excluir termo (tela e API) → recusado.
   2. Admin exclui termo rascunho com motivo → some, Log e Histórico gravados, aparece em Excluídos, equipamentos devolvidos.
   3. Termo assinado: editar e excluir recusados para todos.
@@ -190,13 +189,14 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   10. Tudo que existia antes continua visível para os mesmos perfis.
   - Depende de: T032, T033. Pronto quando: os 10 itens estão marcados com evidência. (~2,5 h)
 
-- [ ] **T035** Publicar o cliente **sem** as coleções antigas: remover `termos`, `assetHistory` e `notifications` de `SYNCED` e do plano B, merge na `main` e confirmar o deploy (`/version.json`).
-  - Arquivo: `public/vp-integration.js`
-  - Depende de: T034
-  - Pronto quando: o site no ar roda só com as tabelas novas. (~1 h)
+- [x] **T035** Publicar o cliente: merge do PR #79 na `main` e confirmação do deploy (`/version.json` no commit `c89c376`, módulos novos servidos com 200).
+  - **Mudança em relação ao plano:** não foi preciso tirar `termos`, `assetHistory` e `notifications` de `SYNCED` (o `SYNCED` guarda a chave local de cada coleção e o cliente promovido depende dela). O plano B do `app_state` só entra quando a tabela não existe ou está vazia com dados na origem, o que não ocorre mais; depois da M7 ele fica inerte.
+  - Depende de: T034 (invertida a pedido: o deploy veio antes do checklist, para os perfis serem testados no site real). Pronto quando: o site no ar roda com as tabelas novas. (feito em 2026-11-30)
 
-- [ ] **T036** Aplicar M7 (com autorização explícita) **depois** do deploy de T035.
-  - Arquivo: `supabase/migrations/20261201100600_asset_manager_app_state_fecha_colecoes.sql` (aplicação)
+> **Nota para a T036 (observada em 2026-12-02):** NÃO reexecutar a cópia dos dados. O `app_state` das 3 coleções está congelado desde antes das migrations (ninguém gravou nele depois) e as tabelas já evoluíram com o uso (histórico 19, notificações 59 com 25 no formato novo). Recopiar traria de volta as 26 notificações antigas empurradas pelo limite de 60. A conferência certa antes da M7 é só confirmar que `app_state.updated_at` das 3 coleções continua anterior às migrations.
+
+- [x] **T036** Aplicar M7 (com autorização explícita) **depois** do deploy de T035. **Aplicada em 2026-12-02 (versão 20261202194405).**
+  - Arquivo: `supabase/migrations/20261202194405_asset_manager_app_state_fecha_colecoes.sql` (aplicação)
   - Depende de: T035
   - Pronto quando: a linha antiga do `app_state` segue como backup, ilegível para quem não é admin, e o site continua funcionando para os três perfis. (~45 min)
 
