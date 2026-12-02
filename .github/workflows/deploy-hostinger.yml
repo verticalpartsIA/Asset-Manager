@@ -5,13 +5,32 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      pular_testes:
+        description: "EMERGÊNCIA: publicar sem esperar os testes (use só se a correção não puder esperar)"
+        type: boolean
+        default: false
 
 # Hospedagem COMPARTILHADA Hostinger (estática/PHP) — NÃO é Node/Passenger.
 # O app é um site estático (HTML + JS + cliente Supabase no browser). O deploy
 # só publica o CONTEÚDO de public/ no public_html do domínio. server.js é
 # usado apenas em desenvolvimento local e não vai para produção.
 jobs:
+  # Só publica se os testes passarem. Reaproveita .github/workflows/test.yml (a mesma
+  # checagem que roda nos pull requests). Em disparo manual dá para pular, marcando
+  # "pular_testes" (emergência); nesse caso este job fica "skipped".
+  testes:
+    name: Testes
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.pular_testes) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
   deploy:
+    needs: testes
+    # needs normal bloquearia também quando testes é pulado de propósito; por isso a
+    # condição explícita: roda se os testes passaram OU foram pulados na emergência.
+    if: ${{ !cancelled() && (needs.testes.result == 'success' || needs.testes.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -37,6 +56,25 @@ jobs:
         run: |
           sed -i "s#/vp-integration\.js#/vp-integration.js?v=${GITHUB_SHA}#g" public/index.html
           grep -o 'vp-integration\.js?v=[0-9a-f]\{7,\}' public/index.html | head -1
+
+      # Cache-busting de TODOS os módulos de domínio (o max-age de 7 dias vale para eles também).
+      # 1) na página: ./js/domain/X.js?v=<qualquer> vira ?v=<commit>;
+      # 2) entre módulos: from './x.js' vira from './x.js?v=<commit>'. Sem isso, o módulo importado
+      #    ficaria em cache por 7 dias mesmo com a página nova; com isso a URL é a mesma da tag da
+      #    página e o navegador usa uma instância só (cada módulo é pedido uma única vez).
+      # A etapa falha se sobrar algum módulo sem a versão do commit.
+      - name: Cache-bust dos módulos de domínio
+        run: |
+          sed -i -E "s#(\./js/domain/[A-Za-z0-9_]+\.js)\?v=[0-9A-Za-z]+#\1?v=${GITHUB_SHA}#g" public/index.html
+          sed -i -E "s#(from '\./[A-Za-z0-9_]+\.js)'#\1?v=${GITHUB_SHA}'#g" public/js/domain/*.js
+          TOTAL=$(grep -oE "\./js/domain/[A-Za-z0-9_]+\.js[^\"]*" public/index.html | wc -l)
+          SEM_VERSAO=$(grep -oE "\./js/domain/[A-Za-z0-9_]+\.js[^\"]*" public/index.html | grep -vc "?v=${GITHUB_SHA}$" || true)
+          IMPORTS_SEM_VERSAO=$(grep -hE "^import .* from '\./[A-Za-z0-9_]+\.js'" public/js/domain/*.js | wc -l)
+          echo "módulos na página: ${TOTAL} | sem versão: ${SEM_VERSAO} | imports sem versão: ${IMPORTS_SEM_VERSAO}"
+          if [ "${TOTAL}" -eq 0 ] || [ "${SEM_VERSAO}" -ne 0 ] || [ "${IMPORTS_SEM_VERSAO}" -ne 0 ]; then
+            echo "::error::Cache-bust dos módulos incompleto — abortando o deploy."
+            exit 1
+          fi
 
       # ── Deploy estático via SSH/SCP ─────────────────────────────────────
       # Secrets (Settings → Secrets and variables → Actions), do hPanel →

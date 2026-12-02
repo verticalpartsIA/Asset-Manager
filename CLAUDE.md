@@ -28,7 +28,14 @@ planilhas descentralizadas.
   local (`npm run dev`/`npm start`). Nunca é usado em produção.
 - **Deploy**: `.github/workflows/deploy-hostinger.yml` publica o conteúdo
   estático de `public/` via SSH/SCP para hospedagem compartilhada Hostinger.
-  `server.js`, `package*.json` e afins não vão para produção.
+  `server.js`, `package*.json` e afins não vão para produção. O deploy **só
+  publica se `npm test` passar** (job `testes`, que reaproveita
+  `.github/workflows/test.yml`; em emergência, o disparo manual aceita
+  `pular_testes`) e troca o `?v=` de **todos** os módulos de `public/js/domain/`
+  (e os imports relativos entre eles, no formato `from './nome.js'`) pelo
+  commit, porque os `.js` saem com cache de 7 dias. Ao criar um módulo novo em
+  `public/js/domain/`, carregue-o no `index.html` com `?v=` (o teste
+  `tests/ui/cache-bust.test.mjs` cobra isso).
 
 Qualquer proposta de mudar essa stack (ex.: introduzir um framework ou
 bundler) deve ser o próprio objeto de uma especificação (`/specify`) e

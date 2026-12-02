@@ -4,13 +4,13 @@ name: Testes — Asset Manager
 # Os testes usam só módulos nativos do Node (node:test, node:assert, node:vm, node:fs):
 # não precisam de `npm install`. Node 22 porque o padrão de glob de `node --test`
 # (tests/**/*.test.mjs) exige Node 21 ou superior.
-# Este workflow só INFORMA o resultado; o deploy (deploy-hostinger.yml) segue independente.
+# Roda em pull request e em disparo manual, e é CHAMADO pelo deploy (deploy-hostinger.yml)
+# no push para a main: o deploy só publica se estes testes passarem. Por isso não há gatilho
+# `push` aqui (evita rodar duas vezes no mesmo commit).
 on:
   pull_request:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
