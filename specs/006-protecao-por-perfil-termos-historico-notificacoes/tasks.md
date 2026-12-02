@@ -173,9 +173,8 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Depende de: T001-T008, T018-T031
   - Pronto quando: contagens batem com o `app_state`, o advisor de segurança do Supabase mostra 0 achados e a lista de termos sem vínculo está registrada. (~1,5 h)
 
-- [ ] **T033** Rodar o script de RLS por perfil (`supabase/tests/spec-006-rls.test.sql`) e a paridade CPF/telefone no banco. **Parte 1 feita em 2026-11-30 (só leitura):** paridade de CPF/telefone 14/14 em produção; código normalizado das 6 funções, assinatura das 11 políticas e dos 5 gatilhos **idênticos** aos do banco de teste local (onde o script passa 58/58); RLS ligada nas 4 tabelas; `authenticated` sem DELETE em `termos` e `asset_history_entries`. **Parte 2 pendente:** o teste de comportamento por perfil (escritas dentro de um bloco único que termina em erro proposital, para desfazer tudo) exige a confirmação destrutiva explícita do usuário.
-  - Depende de: T032
-  - Pronto quando: todos os casos do script passam (inclusive a purga conseguir deletar vencidos). (~1 h)
+- [x] **T033** Rodar o script de RLS por perfil e a paridade CPF/telefone no banco. **Concluída em 2026-12-02.** Parte 1 (só leitura): paridade 14/14; código normalizado das 6 funções, assinatura das 11 políticas e dos 5 gatilhos idênticos aos do banco de teste local; RLS ligada; `authenticated` sem DELETE em `termos` e `asset_history_entries`. Parte 2 (bloco único com rollback, confirmação destrutiva dada pelo usuário): **`falhas=0 total=45`** em produção, sem resíduo (gerador: `supabase/tests/gen-spec-006-prod-rollback.py`). Limite: **não existe perfil Técnico em produção**, então esse perfil só foi testado localmente (58/58).
+  - Depende de: T032. Pronto quando: todos os casos passam. (feito)
 
 - [ ] **T034** Checklist manual dos cenários de aceitação da spec, no site logado (SSO), com Administrador, Técnico e Usuário:
   1. Técnico tenta excluir termo (tela e API) → recusado.
@@ -193,6 +192,8 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
 - [x] **T035** Publicar o cliente: merge do PR #79 na `main` e confirmação do deploy (`/version.json` no commit `c89c376`, módulos novos servidos com 200).
   - **Mudança em relação ao plano:** não foi preciso tirar `termos`, `assetHistory` e `notifications` de `SYNCED` (o `SYNCED` guarda a chave local de cada coleção e o cliente promovido depende dela). O plano B do `app_state` só entra quando a tabela não existe ou está vazia com dados na origem, o que não ocorre mais; depois da M7 ele fica inerte.
   - Depende de: T034 (invertida a pedido: o deploy veio antes do checklist, para os perfis serem testados no site real). Pronto quando: o site no ar roda com as tabelas novas. (feito em 2026-11-30)
+
+> **Nota para a T036 (observada em 2026-12-02):** NÃO reexecutar a cópia dos dados. O `app_state` das 3 coleções está congelado desde antes das migrations (ninguém gravou nele depois) e as tabelas já evoluíram com o uso (histórico 19, notificações 59 com 25 no formato novo). Recopiar traria de volta as 26 notificações antigas empurradas pelo limite de 60. A conferência certa antes da M7 é só confirmar que `app_state.updated_at` das 3 coleções continua anterior às migrations.
 
 - [ ] **T036** Aplicar M7 (com autorização explícita) **depois** do deploy de T035.
   - Arquivo: `supabase/migrations/20261201100600_asset_manager_app_state_fecha_colecoes.sql` (aplicação)

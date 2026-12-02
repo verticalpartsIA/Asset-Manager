@@ -75,6 +75,17 @@ select * from asset_manager.termos_dados_invalidos;                             
   dentro de uma transação desfeita no fim. Esperado: `falhas = 0`. Rode com `psql -f` num branch ou depois de aplicar.
 - Advisor de segurança do Supabase depois de cada migration (esperado: 0 achados).
 
+### Teste de comportamento em produção (T033, 2026-12-02)
+`supabase/tests/gen-spec-006-prod-rollback.py <id_admin> <id_colaborador_dono_de_termo> <id_colaborador_sem_termo>` gera um
+único bloco `DO` que usa perfis reais, troca de papel (`anon` e `authenticated`) e termina em erro proposital (rollback
+total). **Resultado em produção: `falhas=0 total=45`**, depois do qual não sobrou linha de teste e os 3 termos reais
+seguiram intactos. Cobre: anônimo sem leitura; colaborador vê só os próprios termos e não vê alerta de estoque; não edita,
+não cria termo nem alerta de equipe; só grava a própria leitura; Administrador edita rascunho, não grava CPF/telefone
+inválido, não apaga fisicamente, não altera nem exclui termo assinado; sincronização `enviado → assinado`; exclusão
+lógica com motivo, autor e retenção de 5 anos; histórico com versões, campos estruturais protegidos e exclusão
+bloqueada quando ligado a termo assinado; purga dos vencidos. **Não há perfil Técnico em produção** (só Administrador,
+Colaborador e Líder): o Técnico é coberto apenas pelo teste local (`spec-006-rls.test.sql`).
+
 ### Reversão
 Cada migration traz a reversão no cabeçalho. Ordem inversa (M7 → M1). Como a origem do `app_state` nunca é apagada, a
 reversão das cópias não perde dado, **exceto** o que for gravado só nas tabelas novas depois da publicação do cliente novo
