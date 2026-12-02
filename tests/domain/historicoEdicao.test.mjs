@@ -124,3 +124,61 @@ test('materialização é idempotente: ignora ids que já existem', () => {
 test('materialização sem dados devolve lista vazia', () => {
   assert.deepEqual(materializarAutomaticos(), []);
 });
+
+import { fotosDoRegistro, validarFotoRegistro, resumoEdicaoParaLog, LIMITE_FOTOS_REGISTRO } from '../../public/js/domain/historicoEdicao.js';
+
+const IMG = 'data:image/jpeg;base64,AAAA';
+
+test('fotosDoRegistro junta fotos e o campo antigo foto, sem repetir', () => {
+  assert.deepEqual(fotosDoRegistro({ fotos: [IMG], foto: null }), [IMG]);
+  assert.deepEqual(fotosDoRegistro({ fotos: [], foto: IMG }), [IMG]);
+  assert.deepEqual(fotosDoRegistro({ fotos: [IMG], foto: IMG }), [IMG]);
+  assert.deepEqual(fotosDoRegistro({ fotos: ['data:image/png;base64,BB'], foto: IMG }), [IMG, 'data:image/png;base64,BB']);
+  assert.deepEqual(fotosDoRegistro(null), []);
+  assert.deepEqual(fotosDoRegistro({}), []);
+});
+
+test('validarFotoRegistro: formato, tamanho e limite por registro', () => {
+  assert.equal(validarFotoRegistro({ type: 'image/png', size: 1000 }, 0).ok, true);
+  assert.equal(validarFotoRegistro({ type: 'application/pdf', size: 1000 }, 0).ok, false);
+  assert.equal(validarFotoRegistro({ type: 'image/jpeg', size: 6 * 1024 * 1024 }, 0).ok, false);
+  assert.equal(validarFotoRegistro({ type: 'image/jpeg', size: 1000 }, LIMITE_FOTOS_REGISTRO).erro, 'Máximo de 6 fotos por registro.');
+  assert.equal(validarFotoRegistro(null, 0).ok, false);
+});
+
+test('aplicarEdicao troca as fotos e zera o campo antigo foto', () => {
+  const comAntiga = Object.assign({}, reg, { foto: IMG, fotos: [] });
+  const r = aplicarEdicao(comAntiga, { fotos: [IMG, 'data:image/png;base64,BB'], foto: null }, admin);
+  assert.equal(r.ok, true);
+  assert.equal(r.registro.fotos.length, 2);
+  assert.equal(r.registro.foto, null);
+  assert.deepEqual(Object.keys(r.depois).sort(), ['foto', 'fotos']);
+});
+
+test('aplicarEdicao permite remover todas as fotos', () => {
+  const r = aplicarEdicao(Object.assign({}, reg, { fotos: [IMG] }), { fotos: [] }, admin);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.registro.fotos, []);
+});
+
+test('aplicarEdicao recusa fotos demais, conteúdo que não é imagem e tipo errado', () => {
+  const muitas = new Array(LIMITE_FOTOS_REGISTRO + 1).fill(IMG);
+  assert.equal(aplicarEdicao(reg, { fotos: muitas }, admin).erro, 'Máximo de 6 fotos por registro.');
+  assert.equal(aplicarEdicao(reg, { fotos: ['https://exemplo.com/x.png'] }, admin).erro, 'Fotos inválidas.');
+  assert.equal(aplicarEdicao(reg, { fotos: 'nao-e-lista' }, admin).erro, 'Fotos inválidas.');
+  assert.equal(aplicarEdicao(reg, { foto: 'javascript:alert(1)' }, admin).erro, 'Foto inválida.');
+});
+
+test('aplicarEdicao edita parecer e fotos juntos', () => {
+  const r = aplicarEdicao(Object.assign({}, reg, { fotos: [] }), { parecer: 'novo texto', fotos: [IMG] }, admin);
+  assert.equal(r.ok, true);
+  assert.deepEqual(Object.keys(r.depois).sort(), ['fotos', 'parecer']);
+});
+
+test('resumoEdicaoParaLog troca imagens por contagem e mantém o restante', () => {
+  const r = resumoEdicaoParaLog({ parecer: 'x', fotos: [IMG, IMG], foto: IMG });
+  assert.deepEqual(r, { parecer: 'x', fotos: '2 foto(s)', foto: '1 foto (campo antigo)' });
+  assert.equal(JSON.stringify(r).includes('base64'), false);
+  assert.deepEqual(resumoEdicaoParaLog({ foto: null }), { foto: '(vazio)' });
+  assert.deepEqual(resumoEdicaoParaLog(null), {});
+});
