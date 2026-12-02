@@ -9,6 +9,9 @@
  */
 
 export const CAMPOS_EDITAVEIS_HISTORICO = ['parecer', 'fotos', 'foto'];
+export const LIMITE_FOTOS_REGISTRO = 6;
+export const LIMITE_FOTO_BYTES = 5 * 1024 * 1024;
+export const FORMATOS_FOTO = ['image/jpeg', 'image/png', 'image/webp'];
 const STATUS_CHAMADO_CONCLUIDO = ['resolvido', 'fechado'];
 
 /**
@@ -29,6 +32,34 @@ export function foiExcluido(registro) {
 
 export function podeEditarRegistro(registro, perfil) {
   return perfil === 'admin' && !!registro && !ehRegistroVirtual(registro) && !foiExcluido(registro);
+}
+
+/** Fotos do registro como lista única: `fotos` (atual) mais o campo antigo `foto` (uma só), sem repetir. */
+export function fotosDoRegistro(registro) {
+  if (!registro) return [];
+  const lista = Array.isArray(registro.fotos) ? registro.fotos.filter(Boolean) : [];
+  if (registro.foto && lista.indexOf(registro.foto) === -1) lista.unshift(registro.foto);
+  return lista;
+}
+
+/** Valida um arquivo de foto antes de entrar na edição: formato, tamanho e limite por registro. */
+export function validarFotoRegistro(arquivo, totalAtual) {
+  if (!arquivo || FORMATOS_FOTO.indexOf(arquivo.type) === -1) return { ok: false, erro: 'Formato não aceito (use JPG, PNG ou WEBP).' };
+  if (arquivo.size > LIMITE_FOTO_BYTES) return { ok: false, erro: 'Imagem acima de 5 MB.' };
+  if ((totalAtual || 0) >= LIMITE_FOTOS_REGISTRO) return { ok: false, erro: 'Máximo de ' + LIMITE_FOTOS_REGISTRO + ' fotos por registro.' };
+  return { ok: true };
+}
+
+/** Resumo de antes/depois para o Log: imagens viram contagem (nunca o conteúdo em base64). */
+export function resumoEdicaoParaLog(campos) {
+  const out = {};
+  Object.keys(campos || {}).forEach(function (k) {
+    const v = campos[k];
+    if (k === 'fotos') out.fotos = (Array.isArray(v) ? v.length : 0) + ' foto(s)';
+    else if (k === 'foto') out.foto = v ? '1 foto (campo antigo)' : '(vazio)';
+    else out[k] = v;
+  });
+  return out;
 }
 
 /**
@@ -52,6 +83,15 @@ export function aplicarEdicao(registro, mudancas, usuario) {
     const p = String(depois.parecer == null ? '' : depois.parecer).trim();
     if (!p) return { ok: false, erro: 'O parecer não pode ficar vazio.' };
     depois.parecer = p;
+  }
+  if ('fotos' in depois) {
+    const f = depois.fotos;
+    if (!Array.isArray(f)) return { ok: false, erro: 'Fotos inválidas.' };
+    if (f.length > LIMITE_FOTOS_REGISTRO) return { ok: false, erro: 'Máximo de ' + LIMITE_FOTOS_REGISTRO + ' fotos por registro.' };
+    if (f.some(function (x) { return typeof x !== 'string' || x.indexOf('data:image/') !== 0; })) return { ok: false, erro: 'Fotos inválidas.' };
+  }
+  if ('foto' in depois && depois.foto !== null && (typeof depois.foto !== 'string' || depois.foto.indexOf('data:image/') !== 0)) {
+    return { ok: false, erro: 'Foto inválida.' };
   }
   return { ok: true, registro: Object.assign({}, registro, depois), antes: antes, depois: depois };
 }
@@ -145,7 +185,8 @@ export function materializarAutomaticos(entrada) {
 
 if (typeof window !== 'undefined') {
   window.HistoricoEdicaoDomain = {
-    CAMPOS_EDITAVEIS_HISTORICO: CAMPOS_EDITAVEIS_HISTORICO, ehRegistroVirtual: ehRegistroVirtual, foiEditado: foiEditado,
+    CAMPOS_EDITAVEIS_HISTORICO: CAMPOS_EDITAVEIS_HISTORICO, LIMITE_FOTOS_REGISTRO: LIMITE_FOTOS_REGISTRO,
+    fotosDoRegistro: fotosDoRegistro, validarFotoRegistro: validarFotoRegistro, resumoEdicaoParaLog: resumoEdicaoParaLog, ehRegistroVirtual: ehRegistroVirtual, foiEditado: foiEditado,
     foiExcluido: foiExcluido, podeEditarRegistro: podeEditarRegistro, aplicarEdicao: aplicarEdicao,
     podeExcluirRegistro: podeExcluirRegistro, marcarRegistroExcluido: marcarRegistroExcluido,
     registrosVisiveis: registrosVisiveis, materializarAutomaticos: materializarAutomaticos

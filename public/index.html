@@ -1882,6 +1882,9 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="modal-title">Editar parecer</div>
 <div class="modal-subtitle" id="hist-edit-sub"></div>
 <div class="form-field" style="margin-bottom: 12px;"><label for="hist-edit-parecer">Parecer / observações</label><textarea id="hist-edit-parecer" rows="5"></textarea></div>
+<div class="form-field" style="margin-bottom: 12px;"><label for="hist-edit-foto-input">Fotos (até 6; JPG, PNG ou WEBP)</label>
+<div id="hist-edit-fotos" style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px;"></div>
+<input type="file" id="hist-edit-foto-input" accept="image/jpeg,image/png,image/webp" multiple onchange="adicionarFotosEdicaoHistorico(this)"></div>
 <div id="hist-edit-erro" role="alert" style="display: none; color: #dc2626; font-size: 12px; margin-bottom: 8px;"></div>
 <div class="modal-actions"><button class="btn btn-secondary" onclick="fecharModal(&#39;modal-hist-editar&#39;)">Cancelar</button><button class="btn btn-primary" onclick="salvarEdicaoHistorico()">Salvar</button></div>
 </div>
@@ -5649,6 +5652,33 @@ showToast('Excel exportado com sucesso!');
 }
 let historicoEmEdicao = null;
 let historicoParaExcluir = null;
+let histEditFotos = [];
+let histEditFotosOriginais = [];
+function renderFotosEdicaoHistorico() {
+const box = document.getElementById('hist-edit-fotos');
+if (!histEditFotos.length) { box.innerHTML = '<div style="font-size: 12px; color: var(--text-muted);">Nenhuma foto neste registro.</div>'; return; }
+box.innerHTML = histEditFotos.map(function(foto, idx) {
+return '<div style="position: relative; width: 90px; height: 90px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border-subtle, #d1d5db);">' +
+'<img src="' + escUrl(foto) + '" alt="Foto ' + (idx + 1) + ' do registro" style="width: 100%; height: 100%; object-fit: cover; display: block;">' +
+'<button type="button" onclick="removerFotoEdicaoHistorico(' + idx + ')" title="Remover foto" aria-label="Remover foto ' + (idx + 1) + '" style="position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(0,0,0,0.65); color: #fff; font-size: 13px; line-height: 1; cursor: pointer;">×</button>' +
+'</div>';
+}).join('');
+}
+function removerFotoEdicaoHistorico(idx) {
+histEditFotos.splice(idx, 1);
+renderFotosEdicaoHistorico();
+}
+async function adicionarFotosEdicaoHistorico(input) {
+const erroEl = document.getElementById('hist-edit-erro');
+erroEl.style.display = 'none';
+for (const f of Array.from(input.files || [])) {
+const v = window.HistoricoEdicaoDomain.validarFotoRegistro(f, histEditFotos.length);
+if (!v.ok) { erroEl.textContent = f.name + ': ' + v.erro; erroEl.style.display = 'block'; continue; }
+try { histEditFotos.push(await reduzirImagemTermo(f)); } catch (e) { erroEl.textContent = 'Não foi possível ler a imagem ' + f.name + '.'; erroEl.style.display = 'block'; }
+}
+input.value = '';
+renderFotosEdicaoHistorico();
+}
 function registroHistoricoPorId(id) {
 return getData(SK.assetHistory).find(function(x) { return x.id === id; });
 }
@@ -5656,8 +5686,11 @@ function editarHistorico(id) {
 const h = registroHistoricoPorId(id);
 if (!h || !window.HistoricoEdicaoDomain.podeEditarRegistro(h, currentUser && currentUser.role)) { showToast('Apenas o Administrador edita registros gravados do histórico.'); return; }
 historicoEmEdicao = id;
-document.getElementById('hist-edit-sub').textContent = h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '. Só o parecer pode ser editado; a versão anterior fica guardada.';
+document.getElementById('hist-edit-sub').textContent = h.asset_uid + (h.asset_desc ? ' — ' + h.asset_desc : '') + '. Só o parecer e as fotos podem ser editados; a versão anterior fica guardada.';
 document.getElementById('hist-edit-parecer').value = h.parecer || '';
+histEditFotosOriginais = window.HistoricoEdicaoDomain.fotosDoRegistro(h);
+histEditFotos = histEditFotosOriginais.slice();
+renderFotosEdicaoHistorico();
 document.getElementById('hist-edit-erro').style.display = 'none';
 document.getElementById('modal-hist-editar').classList.add('active');
 }
@@ -5665,13 +5698,15 @@ function salvarEdicaoHistorico() {
 const h = registroHistoricoPorId(historicoEmEdicao);
 const erroEl = document.getElementById('hist-edit-erro');
 if (!h) return;
-const r = window.HistoricoEdicaoDomain.aplicarEdicao(h, { parecer: document.getElementById('hist-edit-parecer').value }, currentUser);
+const mudancas = { parecer: document.getElementById('hist-edit-parecer').value };
+if (JSON.stringify(histEditFotos) !== JSON.stringify(histEditFotosOriginais)) { mudancas.fotos = histEditFotos.slice(); mudancas.foto = null; } // o campo antigo "foto" é absorvido por "fotos"
+const r = window.HistoricoEdicaoDomain.aplicarEdicao(h, mudancas, currentUser);
 if (!r.ok) { erroEl.textContent = r.erro; erroEl.style.display = 'block'; return; }
 const historico = getData(SK.assetHistory).map(function(x) { return x.id === h.id ? r.registro : x; });
 r.registro._edited_at = new Date().toISOString(); r.registro._edited_by = currentUser.employee_id || null; // selo otimista; o servidor grava a versão e a data
 saveData(SK.assetHistory, historico);
 avisarSeServidorRecusar('editar o registro do histórico');
-addLog('Histórico Editado', 'Registro ' + h.id + ' do ativo ' + h.asset_uid + ' editado por ' + currentUser.name + '. Antes: ' + JSON.stringify(r.antes) + ' Depois: ' + JSON.stringify(r.depois), 'alteracao');
+addLog('Histórico Editado', 'Registro ' + h.id + ' do ativo ' + h.asset_uid + ' editado por ' + currentUser.name + '. Antes: ' + JSON.stringify(window.HistoricoEdicaoDomain.resumoEdicaoParaLog(r.antes)) + ' Depois: ' + JSON.stringify(window.HistoricoEdicaoDomain.resumoEdicaoParaLog(r.depois)), 'alteracao');
 fecharModal('modal-hist-editar');
 showToast('Registro atualizado com sucesso!');
 renderHistorico();
@@ -5680,7 +5715,7 @@ function verVersoesHistorico(id) {
 const h = registroHistoricoPorId(id);
 if (!h || !(h._versions || []).length) return;
 document.getElementById('hist-versoes-lista').innerHTML = h._versions.slice().reverse().map(function(v) {
-return '<div style="padding: 8px 0; border-bottom: 1px solid var(--border-subtle, #d1d5db);"><div style="font-size: 11px; color: var(--text-muted);">Substituída em ' + new Date(v.em).toLocaleString('pt-BR') + '</div><div style="white-space: pre-wrap;">' + escHtml(v.parecer || '') + '</div></div>';
+return '<div style="padding: 8px 0; border-bottom: 1px solid var(--border-subtle, #d1d5db);"><div style="font-size: 11px; color: var(--text-muted);">Substituída em ' + new Date(v.em).toLocaleString('pt-BR') + '</div><div style="white-space: pre-wrap;">' + escHtml(v.parecer || '') + '</div>' + (window.HistoricoEdicaoDomain.fotosDoRegistro(v).length ? '<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">' + window.HistoricoEdicaoDomain.fotosDoRegistro(v).length + ' foto(s) nesta versão</div>' : '') + '</div>';
 }).join('');
 document.getElementById('modal-hist-versoes').classList.add('active');
 }
