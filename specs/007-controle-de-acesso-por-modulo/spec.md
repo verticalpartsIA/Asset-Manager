@@ -53,3 +53,8 @@
 8. Dado o primeiro acesso após o lançamento, então todo usuário existente continua acessando exatamente o que acessava antes.
 9. Dado um Técnico com todas as marcações em Histórico e Termos, então ainda não edita nem exclui termos nem registros do sistema (permanecem do Administrador).
 10. Dado um Colaborador com "Visualizar" em Termos, então vê somente os próprios termos.
+
+## Clarificações
+1. **Origem das permissões (resposta do usuário, 2026-12-03):** o Asset Manager **reaproveita as permissões e papéis do VP Sistema**, em vez de manter um cadastro paralelo. Consequências a detalhar no `/plan`: quem é Administrador/Técnico/Usuário e quais módulos cada pessoa acessa passam a ter o portal como fonte; o painel "Controle de Acesso" do Asset Manager edita apenas as permissões **deste** sistema e não duplica foto, senha ou cadastro de pessoa.
+2. **Contas de Técnico (premissa derivada da resposta 1, a confirmar no `/plan`):** como as pessoas vêm do portal, os Técnicos passam a ser definidos lá, e a seção "Usuários do Sistema" local (parte A da #59) deixa de ser necessária. Hoje não há Técnico em produção; os primeiros serão marcados no portal.
+3. **Pendente para o `/plan`:** verificar o que o portal já expõe (papéis, grupos, API) e se há tabela ou serviço único de permissões que o Asset Manager possa consultar com segurança no servidor.
