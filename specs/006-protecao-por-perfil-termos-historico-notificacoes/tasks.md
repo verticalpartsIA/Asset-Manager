@@ -200,7 +200,7 @@ demais tipos continuam visíveis a todos; (5) só termo em rascunho é editável
   - Depende de: T035
   - Pronto quando: a linha antiga do `app_state` segue como backup, ilegível para quem não é admin, e o site continua funcionando para os três perfis. (~45 min)
 
-- [ ] **T037** Fechamento: `npm test` verde, advisor de segurança, atualizar `README`/runbook, marcar as issues #54, #55, #56 e #58 no PR e registrar o que ficou pendente.
+- [x] **T037** Fechamento (**concluída em 2026-12-03**: `npm test` 241/241; advisor de segurança sem achados nos objetos da spec 006 — só `is_staff`/`is_admin`/`sees_requester`/`next_ticket_id` executáveis por papéis de login, necessários às políticas RLS, e as 2 RPCs públicas do termo, intencionais; #54, #55, #56 e #58 fechadas; pendências migradas para as issues #57, #60, #61, #62 e spec 007): `npm test` verde, advisor de segurança, atualizar `README`/runbook, marcar as issues #54, #55, #56 e #58 no PR e registrar o que ficou pendente.
   - Depende de: T036
   - Pronto quando: o PR descreve o que mudou e o que foi aplicado em produção. (~1 h)
 
