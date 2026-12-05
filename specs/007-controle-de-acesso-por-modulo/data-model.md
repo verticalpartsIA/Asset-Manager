@@ -18,7 +18,7 @@ O acesso de cada pessoa = **perfil-base** (lido do portal) + **exceções** guar
 | padrao_tecnico | boolean not null | o Técnico tem esta ação por padrão? |
 | padrao_usuario | boolean not null | o Usuário tem esta ação por padrão? |
 
-Semeada pela migração com as ações do FR03; `padrao_*` reproduz exatamente o acesso atual (Técnico: tudo exceto Configurações e Log; Usuário: apenas Ativos próprios, Suporte, Checklists e Meus termos).
+Semeada pela migração com as ações do FR03. `padrao_*` espelha o acesso **efetivo atual no servidor e na carga do cliente**, levantado no inventário de leituras por perfil (tarefa T001) antes de gravar o seed; não é só o que a tela mostra, porque hoje várias tabelas são legíveis a qualquer autenticado e tirar essa leitura quebraria a sincronização do Usuário (FR12).
 **RLS:** leitura para `authenticated`; sem escrita pelo cliente.
 O mesmo catálogo existe como constante em `public/js/domain/permissoes.js`; um teste compara as duas listas (lendo o arquivo da migração) para não divergirem.
 
@@ -47,7 +47,7 @@ PK `(user_id, acao)`.
 
 ## F1. Funções (todas `SECURITY DEFINER`, `search_path = ''`, `revoke execute from public, anon`; `grant execute to authenticated` só onde indicado)
 - `perfil_base() → text` (`'admin' | 'tecnico' | 'usuario'`): deriva de `public.profiles.level` com a mesma regra de `is_staff()`/`is_admin()`; grant a `authenticated`.
-- `pode(p_acao text) → boolean`: admin → true; senão, padrão do perfil-base (`acesso_acoes.padrao_*`) **e** não existe exceção `concedida = false` para o usuário logado; ação inexistente → false. Usada nas políticas RLS (`(select asset_manager.pode('ativos.editar'))`). grant a `authenticated`.
+- `pode(p_acao text) → boolean` (**`STABLE`**): admin → true; senão, padrão do perfil-base (`acesso_acoes.padrao_*`) **e** não existe exceção `concedida = false` para o usuário logado; ação inexistente → false. Nas políticas RLS é sempre chamada como `(select asset_manager.pode('ativos.editar'))`, para o planejador avaliá-la uma vez por consulta. grant a `authenticated`.
 - `minhas_permissoes() → text[]`: lista de ações efetivas do usuário logado (para o menu e botões do cliente). grant a `authenticated`.
 - `acesso_listar_pessoas() → table(user_id, nome, email, departamento, nivel, perfil_base, ativo, retiradas text[])`: só Administrador (`raise exception` com código `42501` caso contrário).
 - `acesso_definir(p_alvo uuid, p_retiradas text[]) → void`: só Administrador. Valida: alvo existe e está ativo; alvo **não** é Administrador (FR06) e **não** é o próprio autor (FR11); todas as chaves existem em `acesso_acoes` e pertencem ao perfil-base do alvo (D2); "Visualizar" retirado implica retirar todas as ações do módulo (regra de negócio). Substitui as exceções do alvo na mesma transação e grava uma linha em `acesso_auditoria` (antes/depois). Se nada mudou, não grava.

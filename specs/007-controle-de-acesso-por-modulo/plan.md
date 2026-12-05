@@ -15,6 +15,7 @@ Base: `spec.md` (com "Decisões de Clarificação"), `research.md` e `data-model
 
 ## 2. Entregas em fases (cada fase é um PR; só a Fase 3 toca produção com impacto no acesso)
 **Fase 1 — Base e painel (sem mudar o que ninguém acessa)**
+0. **Inventário de leituras por perfil** (`inventario-leituras.md`): o que Administrador, Técnico e Usuário leem e gravam hoje no servidor e na carga do cliente; os padrões do catálogo espelham esse resultado.
 1. Migração `…_asset_manager_acesso_base.sql`: tabelas T1–T3, funções F1 (`perfil_base`, `pode`, `minhas_permissoes`, `acesso_listar_pessoas`, `acesso_definir`), seeds do catálogo, `revoke` de `anon`/`public`, RLS das três tabelas.
 2. `public/js/domain/permissoes.js` (puro): constante `MODULOS` (ações e rótulos), `padraoDoPerfil(perfil)`, `acoesEfetivas(perfil, retiradas)`, `temAcao(efetivas, chave)`, `modulosVisiveis(efetivas)`, `resumoGrupo(efetivas, modulo)` (x/y e estado marcado/parcial/vazio), `normalizarRetiradas(perfil, marcadas)` (Visualizar retirado retira o módulo; recusa ação fora do perfil), `diffRetiradas(antes, depois)`.
 3. `tests/domain/permissoes.test.mjs` + teste que compara o catálogo do módulo com o seed da migração.
@@ -54,7 +55,7 @@ Ordem sugerida (do menor para o maior risco): checklists → historico → aloca
 Administrador: tudo, inclusive Controle de Acesso e Log. Técnico: padrão atual, restringível pelo Administrador. Usuário: padrão atual (Meus dispositivos, chamados, ciência de checklists e termos próprios), não ampliável na v1.
 
 ## 6. Riscos e pontos para o `/analyze`
-- **R1 — Conceder acima do padrão fica de fora (D2).** A spec (FR14, cenário 2) fala em "liberar" e "retirar"; o caso de uso principal (Técnico só consulta) funciona com retirada. Se o usuário quiser conceder acima do padrão (ex.: Usuário editar), é uma evolução que exige reescrever políticas com `OR` e revisar a LGPD. **Decisão a confirmar com o usuário.**
+- **R1 — Conceder acima do padrão fica de fora (D2). Confirmado pelo usuário em 2026-12-05: v1 só retira.** O caso de uso principal (Técnico só consulta) funciona com retirada. Conceder acima do padrão exigiria nova especificação (políticas com `OR` e revisão de LGPD).
 - **R2 — Técnico não existe no portal.** Até o portal criar o nível, só Administrador e Usuário existem na prática; a tela de acessos funciona, mas só haverá o que restringir quando houver Técnicos. Dependência fora deste repositório.
 - **R3 — Último administrador removido no portal.** Fora do controle deste sistema; runbook.
 - **R4 — Ações só de tela (D6).** Exportar, etiqueta e PDF podem ser burladas por quem já lê os dados; documentar.
