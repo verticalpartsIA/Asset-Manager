@@ -63,3 +63,24 @@
    - O catálogo e as exceções do portal têm granularidade de **módulo**, não de **ação** (Visualizar, Editar, Descartar...). A granularidade por ação do FR03/FR04 precisa de decisão no `/plan`: guardar as ações no portal ou no Asset Manager.
    - Hoje o Asset Manager deriva o papel do **nível** do perfil do portal (Administrador, Líder, Colaborador; nenhum nível de Técnico em uso). São 49 pessoas ativas: 5 com nível Administrador, 6 Líderes e 38 Colaboradores.
 4. **Pendente para o `/plan`:** decidir a fonte das ações por módulo (portal ou local), como o servidor valida a permissão (RLS) e como mapear Líder (hoje tratado como usuário comum).
+
+## Decisões de Clarificação
+Respostas do usuário em 2026-12-03 (as perguntas ficam registradas para documentar o porquê).
+
+1. **Onde ficam as ações por módulo (Visualizar, Editar, Descartar...)?** → **No Asset Manager.** Tabela própria com proteção no banco (RLS); o portal segue decidindo apenas se a pessoa entra no sistema (módulo `asset-manager`). Nenhuma mudança no catálogo ou nas permissões do portal para guardar ações.
+2. **Como o sistema identifica um Técnico?** → **Pelo portal (vpsistema.com).** A permissão de Técnico vem do portal, e o Asset Manager compartilha o mesmo banco que o portal. Consequências:
+   - O perfil-base (Administrador / Técnico / Usuário) de cada pessoa é **lido do portal** e aparece no painel como informação; o painel **não o altera**. O painel edita apenas as ações por módulo dentro do Asset Manager.
+   - Isso ajusta o FR02 e o FR05: o seletor de perfil-base deixa de ser editável aqui e passa a mostrar o perfil vindo do portal, que pré-preenche as ações.
+   - **Dependência fora deste repositório:** hoje o portal não tem nível Técnico em uso (só Administrador, Líder e Colaborador). Para existir Técnico, o portal precisa passar a oferecer esse papel. O `/plan` deve definir como (novo nível ou outro marcador do portal) e quem altera o portal. Até lá, ninguém é Técnico.
+3. **Quem vira Técnico/gestão no lançamento?** → **Administrador do portal = Administrador; todos os demais = Usuário.** Mantém exatamente o acesso de hoje (5 Administradores, 6 Líderes e 38 Colaboradores; Líder e Colaborador entram como Usuário). Técnicos serão definidos depois, no portal, e passam a valer sem nova entrega.
+4. **Quem usa "Gerenciar acessos" e quando a mudança vale?** → **Somente o Administrador, sem delegação nesta versão.** A pessoa afetada vê a mudança no próximo carregamento de tela; o servidor já recusa ações sem permissão desde o momento em que a mudança é salva.
+
+### Ajustes decorrentes nas regras
+- FR14 passa a dizer: mudar o perfil de alguém **no portal** altera o perfil-base na hora; personalizações de ações já salvas no Asset Manager permanecem, mas nunca concedem mais do que o perfil-base permite, a menos que o Administrador conceda explicitamente.
+- "Gerenciar acessos" não é delegável (sem concessão a Técnico) nesta versão; a trava do último Administrador (FR11) continua valendo.
+
+### Pontos deixados para o /plan
+- Como o Asset Manager lê o perfil-base do portal com segurança no servidor (mesmo banco).
+- Como o portal passa a expor o papel de Técnico e quem faz essa mudança.
+- Modelo de dados das ações por módulo e das regras de proteção no banco; migração do estado inicial (FR12).
+- Tratamento da regra atual que deduz o papel pelo texto do nível ("tecn", "suporte"), que deve ser substituída pela fonte definida acima.
