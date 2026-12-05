@@ -1,0 +1,32 @@
+{
+  "_doc": "Casos compartilhados entre tests/domain/permissoes.test.mjs e supabase/tests/spec-007-rls.test.sql (mesma tabela de casos, como documentos-casos.json). 'saida' null = recusado.",
+  "perfilDeNivel": [
+    { "nivel": "Administrador", "perfil": "admin" },
+    { "nivel": "Técnico", "perfil": "tecnico" },
+    { "nivel": "Tecnico", "perfil": "tecnico" },
+    { "nivel": "Suporte", "perfil": "tecnico" },
+    { "nivel": "Lider", "perfil": "usuario" },
+    { "nivel": "Colaborador", "perfil": "usuario" },
+    { "nivel": null, "perfil": "usuario" }
+  ],
+  "normalizar": [
+    { "perfil": "tecnico", "entrada": [], "saida": [] },
+    { "perfil": "tecnico", "entrada": ["ativos.editar"], "saida": ["ativos.editar"] },
+    { "perfil": "tecnico", "entrada": ["ativos.editar", "ativos.editar"], "saida": ["ativos.editar"] },
+    { "perfil": "tecnico", "entrada": ["estoque.editar"], "saida": ["estoque.editar"] },
+    { "perfil": "tecnico", "entrada": ["estoque.visualizar"], "saida": ["estoque.editar", "estoque.visualizar"] },
+    { "perfil": "tecnico", "entrada": ["ativos.visualizar"], "saida": ["ativos.alterar_status", "ativos.cadastrar", "ativos.descartar", "ativos.editar", "ativos.etiqueta", "ativos.visualizar"] },
+    { "perfil": "tecnico", "entrada": ["termos.visualizar"], "saida": ["termos.assinar_baixar", "termos.visualizar"] },
+    { "perfil": "tecnico", "entrada": ["termos.gerar"], "saida": null },
+    { "perfil": "tecnico", "entrada": ["log.visualizar"], "saida": null },
+    { "perfil": "tecnico", "entrada": ["nao.existe"], "saida": null },
+    { "perfil": "usuario", "entrada": [], "saida": [] },
+    { "perfil": "usuario", "entrada": ["ativos.visualizar"], "saida": ["ativos.visualizar"] },
+    { "perfil": "usuario", "entrada": ["checklists.visualizar"], "saida": ["checklists.executar", "checklists.visualizar"] },
+    { "perfil": "usuario", "entrada": ["checklists.executar"], "saida": ["checklists.executar"] },
+    { "perfil": "usuario", "entrada": ["estoque.editar"], "saida": null },
+    { "perfil": "usuario", "entrada": ["checklists.criar"], "saida": null },
+    { "perfil": "admin", "entrada": [], "saida": null },
+    { "perfil": "admin", "entrada": ["ativos.editar"], "saida": null }
+  ]
+}

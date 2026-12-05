@@ -8,31 +8,31 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
 
 ## Fase 1 — Dados (Entrega A: base, sem mudar o acesso de ninguém)
 
-- [ ] **T001** Levantar o que cada perfil (Administrador, Técnico, Usuário) lê e grava hoje, no servidor (políticas RLS) e na carga do cliente (tabelas e coleções do `app_state`), e registrar o resultado. Os padrões do catálogo serão copiados daqui.
+- [x] **T001** Levantar o que cada perfil (Administrador, Técnico, Usuário) lê e grava hoje, no servidor (políticas RLS) e na carga do cliente (tabelas e coleções do `app_state`), e registrar o resultado. Os padrões do catálogo serão copiados daqui.
   - Arquivo(s): `specs/007-controle-de-acesso-por-modulo/inventario-leituras.md`
   - Pronto quando: cada tabela e coleção do `data-model.md` tem, por perfil, leitura e escrita atuais; divergências entre tela e servidor estão listadas (por exemplo, tabelas legíveis a qualquer autenticado).
 
-- [ ] **T002** Criar a migração de base com as tabelas `acesso_acoes` (catálogo + padrões), `acesso_excecoes` e `acesso_auditoria`, RLS ativo, seeds do catálogo reproduzindo o acesso atual.
+- [x] **T002** Criar a migração de base com as tabelas `acesso_acoes` (catálogo + padrões), `acesso_excecoes` e `acesso_auditoria`, RLS ativo, seeds do catálogo reproduzindo o acesso atual.
   - Arquivo(s): `supabase/migrations/<timestamp>_asset_manager_acesso_base.sql`
   - Pronto quando: tabelas criadas localmente com RLS; seeds conferem com o FR03; nenhuma política existente foi alterada. Depende de: T001.
 
-- [ ] **T003** Criar `perfil_base()`, `pode(acao)` e `minhas_permissoes()` (SECURITY DEFINER, `search_path = ''`, revoke de `anon`/`public`, grant a `authenticated`).
+- [x] **T003** Criar `perfil_base()`, `pode(acao)` e `minhas_permissoes()` (SECURITY DEFINER, `search_path = ''`, revoke de `anon`/`public`, grant a `authenticated`).
   - Arquivo(s): mesma migração
   - Pronto quando: as três funções existem; `pode` devolve true para administrador, o padrão do perfil sem exceção e false com exceção de retirada. Depende de: T002.
 
-- [ ] **T004** Criar `acesso_listar_pessoas()` e `acesso_definir(alvo, retiradas)` com as validações do `data-model.md` (só administrador, alvo não administrador, não editar a si mesmo, chaves válidas e do perfil do alvo, Visualizar retirado retira o módulo) e gravação de auditoria na mesma transação.
+- [x] **T004** Criar `acesso_listar_pessoas()` e `acesso_definir(alvo, retiradas)` com as validações do `data-model.md` (só administrador, alvo não administrador, não editar a si mesmo, chaves válidas e do perfil do alvo, Visualizar retirado retira o módulo) e gravação de auditoria na mesma transação.
   - Arquivo(s): mesma migração
   - Pronto quando: funções recusam com 42501 quem não é administrador; alterações gravam antes/depois; sem mudança não grava. Depende de: T003.
 
-- [ ] **T005** Revogar DML direto de `authenticated` em `acesso_excecoes` e `acesso_auditoria`, e `update/delete` de todos os papéis na auditoria (imutável).
+- [x] **T005** Revogar DML direto de `authenticated` em `acesso_excecoes` e `acesso_auditoria`, e `update/delete` de todos os papéis na auditoria (imutável).
   - Arquivo(s): mesma migração
   - Pronto quando: insert/update/delete diretos são recusados; só as funções escrevem. Depende de: T004.
 
-- [ ] **T006** Escrever o teste SQL local de RLS e funções (administrador, técnico, usuário; retirada, tentativa de conceder acima do padrão, edição de si mesmo, alvo administrador, auditoria imutável).
+- [x] **T006** Escrever o teste SQL local de RLS e funções (administrador, técnico, usuário; retirada, tentativa de conceder acima do padrão, edição de si mesmo, alvo administrador, auditoria imutável).
   - Arquivo(s): `supabase/tests/spec-007-rls.test.sql`, lendo os mesmos casos de `tests/fixtures/permissoes-casos.json` quando possível
   - Pronto quando: todas as verificações passam no banco local. Depende de: T005.
 
-- [ ] **T007** Gerar o teste de comportamento para produção com rollback (mesmo padrão da spec 006).
+- [x] **T007** Gerar o teste de comportamento para produção com rollback (mesmo padrão da spec 006).
   - Arquivo(s): `supabase/tests/gen-spec-007-prod-rollback.py`
   - Pronto quando: script gera um bloco único que termina em rollback e devolve `falhas=0`. Depende de: T006.
 
@@ -42,33 +42,33 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
 
 ## Fase 2 — Domínio
 
-- [ ] **T009** Criar `public/js/domain/permissoes.js` com a constante `MODULOS` (módulos, ações, rótulos, ordem) e `padraoDoPerfil(perfil)`.
+- [x] **T009** Criar `public/js/domain/permissoes.js` com a constante `MODULOS` (módulos, ações, rótulos, ordem) e `padraoDoPerfil(perfil)`.
   - Arquivo(s): `public/js/domain/permissoes.js`
   - Pronto quando: catálogo igual ao FR03; padrão de Técnico e de Usuário igual ao acesso de hoje.
 
-- [ ] **T010** Adicionar `acoesEfetivas(perfil, retiradas)`, `temAcao(efetivas, chave)` e `modulosVisiveis(efetivas)`.
+- [x] **T010** Adicionar `acoesEfetivas(perfil, retiradas)`, `temAcao(efetivas, chave)` e `modulosVisiveis(efetivas)`.
   - Arquivo(s): mesmo arquivo
   - Pronto quando: administrador sempre com tudo; retirada de Visualizar esconde o módulo inteiro. Depende de: T009.
 
-- [ ] **T011** Adicionar `resumoGrupo(efetivas, modulo)` (contador x/y e estado marcado, parcial ou vazio) e `alternarGrupo`.
+- [x] **T011** Adicionar `resumoGrupo(efetivas, modulo)` (contador x/y e estado marcado, parcial ou vazio) e `alternarGrupo`.
   - Arquivo(s): mesmo arquivo
   - Pronto quando: contador e estado corretos para 0, parcial e todas as ações. Depende de: T010.
 
-- [ ] **T012** Adicionar `normalizarRetiradas(perfil, marcadas)` (recusa ação fora do perfil e conceder acima do padrão; Visualizar retirado retira todas do módulo) e `diffRetiradas(antes, depois)`.
+- [x] **T012** Adicionar `normalizarRetiradas(perfil, marcadas)` (recusa ação fora do perfil e conceder acima do padrão; Visualizar retirado retira todas do módulo) e `diffRetiradas(antes, depois)`.
   - Arquivo(s): mesmo arquivo
   - Pronto quando: entradas inválidas são recusadas com motivo; diff lista adicionadas e removidas. Depende de: T011.
 
 ## Fase 3 — Testes de Domínio
 
-- [ ] **T013** Testar catálogo e padrões, inclusive um teste que compara a lista de ações do módulo com o seed da migração (lendo o arquivo `.sql`).
+- [x] **T013** Testar catálogo e padrões, inclusive um teste que compara a lista de ações do módulo com o seed da migração (lendo o arquivo `.sql`).
   - Arquivo(s): `tests/domain/permissoes.test.mjs`
   - Pronto quando: teste verde e quebra se catálogo e migração divergirem. Depende de: T009, T002.
 
-- [ ] **T014** Testar `acoesEfetivas`, `temAcao`, `modulosVisiveis` (administrador, técnico, usuário; retiradas; Visualizar implicando o módulo).
+- [x] **T014** Testar `acoesEfetivas`, `temAcao`, `modulosVisiveis` (administrador, técnico, usuário; retiradas; Visualizar implicando o módulo).
   - Arquivo(s): mesmo arquivo
   - Pronto quando: cenários 1, 2 e 3 da spec cobertos em nível de domínio. Depende de: T010.
 
-- [ ] **T015** Testar `resumoGrupo`, `alternarGrupo`, `normalizarRetiradas` e `diffRetiradas` (cenários 4 e 5, recusa de conceder acima do padrão, alvo administrador).
+- [x] **T015** Testar `resumoGrupo`, `alternarGrupo`, `normalizarRetiradas` e `diffRetiradas` (cenários 4 e 5, recusa de conceder acima do padrão, alvo administrador).
   - Arquivo(s): mesmo arquivo e `tests/fixtures/permissoes-casos.json` (casos compartilhados com o teste SQL)
   - Pronto quando: `npm test` verde. Depende de: T012.
 
