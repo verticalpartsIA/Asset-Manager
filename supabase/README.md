@@ -90,3 +90,8 @@ Colaborador e Líder): o Técnico é coberto apenas pelo teste local (`spec-006-
 Cada migration traz a reversão no cabeçalho. Ordem inversa (M7 → M1). Como a origem do `app_state` nunca é apagada, a
 reversão das cópias não perde dado, **exceto** o que for gravado só nas tabelas novas depois da publicação do cliente novo
 (exportar antes de reverter).
+
+## Spec 007 — controle de acesso por módulo (Entrega A)
+- Migração `20261205231500_asset_manager_acesso_base.sql`: catálogo de 25 ações, exceções por pessoa (v1: só retiram), auditoria imutável e as funções `pode`, `minhas_permissoes`, `acesso_listar_pessoas`, `acesso_definir`. **Não altera nenhuma política existente**: sem exceções gravadas, todos mantêm o acesso de hoje. Status: escrita e testada localmente; **aplicação em produção aguardando autorização (tarefa T008)**.
+- Testes locais: `supabase/tests/harness-local.sql` prepara um Postgres descartável; depois `supabase/tests/spec-007-rls.test.sql` (73 verificações, esperado `falhas = 0`).
+- Teste em produção com rollback: `python3 supabase/tests/gen-spec-007-prod-rollback.py <id_admin> <id_colab_1> <id_colab_2>` e rodar o bloco gerado (esperado `falhas=0 total=31`).
