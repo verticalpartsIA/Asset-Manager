@@ -146,11 +146,60 @@ export function diffRetiradas(antes, depois) {
   };
 }
 
+/** Papel usado pela tela (admin | tecnico | user) -> perfil do catálogo (admin | tecnico | usuario). */
+export function perfilDeRole(role) {
+  return role === 'admin' ? 'admin' : role === 'tecnico' ? 'tecnico' : 'usuario';
+}
+
+/**
+ * A ação foi RETIRADA desta pessoa? Só é true quando o perfil tem a ação por padrão e ela não está nas efetivas.
+ * Sem efetivas carregadas (null/undefined: banco indisponível) nada é retirado, então a tela fica como é hoje.
+ * Administrador nunca tem retirada.
+ */
+export function retiradaEfetiva(perfil, efetivas, chave) {
+  if (!Array.isArray(efetivas) || perfil === 'admin') return false;
+  const a = ACOES.find((x) => x.chave === chave);
+  if (!a || !temPorPadrao(a, perfil)) return false;
+  return !temAcao(efetivas, chave);
+}
+
+/** Página da tela -> módulo do catálogo (páginas fora do catálogo, como configurações, não entram). */
+export const PAGINA_MODULO = {
+  dashboard: 'dashboard', relatorios: 'relatorios', ativos: 'ativos', 'meus-dispositivos': 'ativos',
+  estoque: 'estoque', colaboradores: 'colaboradores', alocacoes: 'alocacoes', termos: 'termos',
+  suporte: 'suporte', historico: 'historico', checklists: 'checklists', log: 'log',
+};
+
+/** A página inteira está bloqueada para esta pessoa (retirou "Visualizar" do módulo)? */
+export function paginaBloqueada(perfil, efetivas, pagina) {
+  const modulo = PAGINA_MODULO[pagina];
+  return !!modulo && retiradaEfetiva(perfil, efetivas, modulo + '.visualizar');
+}
+
+/** Seletores dos botões da tela que dependem de uma ação (a tela só os esconde; o servidor é quem recusa). */
+export const SELETORES_POR_ACAO = {
+  'ativos.cadastrar': ['#card-novo-ativo'],
+  'ativos.editar': ['[onclick^="abrirModalEditarAtivo("]'],
+  'ativos.alterar_status': ['[onclick^="abrirModalStatus("]'],
+  'ativos.descartar': ['[onclick^="abrirModalDescartar("]'],
+  'ativos.etiqueta': ['[onclick^="mostrarQR("]'],
+  'estoque.editar': ['#card-nova-pelicula', '#card-nova-tinta', '[onclick^="cadastrarSuprimento("]', '[onclick^="abrirModalUsarSuprimento("]', '[onclick^="abrirModalEditarSuprimento("]'],
+  'relatorios.exportar': ['[onclick^="exportarPDF("]', '[onclick="exportarExcel()"]'],
+  'alocacoes.criar': ['#card-nova-alocacao', '[onclick^="alocarAtivo("]', '[onclick^="abrirModalRealocar("]'],
+  'alocacoes.encerrar': ['[onclick^="desalocarAtivo("]', '[onclick^="confirmarDevolucao("]'],
+  'termos.gerar': ['#btn-novo-termo', '[onclick^="abrirTermoDeAlocacao("]'],
+  'termos.assinar_baixar': ['[onclick^="baixarPdfTermo("]', '[onclick^="confirmarCienciaViaPreview("]'],
+  'suporte.atender': ['#btn-tab-dashboard-suporte', '#btn-tab-meus-atendimentos', '#btn-painel-tecnico', '#btn-tab-lixeira'],
+  'checklists.criar': ['#btn-tab-novo-checklist'],
+  'checklists.executar': ['[onclick^="abrirPreviewChecklist("]'],
+};
+
 if (typeof window !== 'undefined') {
   window.PermissoesDomain = {
     PERFIS: PERFIS, MODULOS: MODULOS, ACOES: ACOES, perfilDeNivel: perfilDeNivel, padraoDoPerfil: padraoDoPerfil,
     acoesEfetivas: acoesEfetivas, temAcao: temAcao, modulosVisiveis: modulosVisiveis, resumoGrupo: resumoGrupo,
     normalizarRetiradas: normalizarRetiradas, alternarGrupo: alternarGrupo, alternarAcao: alternarAcao,
-    diffRetiradas: diffRetiradas,
+    diffRetiradas: diffRetiradas, perfilDeRole: perfilDeRole, retiradaEfetiva: retiradaEfetiva,
+    PAGINA_MODULO: PAGINA_MODULO, paginaBloqueada: paginaBloqueada, SELETORES_POR_ACAO: SELETORES_POR_ACAO,
   };
 }

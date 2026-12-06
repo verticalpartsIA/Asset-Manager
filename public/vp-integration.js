@@ -506,6 +506,13 @@
       if (r && r.error) throw erroAcesso(r.error);
       return true;
     },
+    // Trilha geral (Log do Sistema), mais recentes primeiro. Só o Administrador lê.
+    auditoriaGeral: async function () {
+      var r = await db().from('acesso_auditoria').select('id,alterado_em,autor_id,alvo_id,antes,depois')
+        .order('alterado_em', { ascending: false }).limit(200);
+      if (r && r.error) throw erroAcesso(r.error);
+      return (r && r.data) || [];
+    },
     // Trilha de auditoria de uma pessoa (mais recentes primeiro). Só o Administrador lê.
     auditoria: async function (alvoId) {
       var r = await db().from('acesso_auditoria').select('id,alterado_em,autor_id,alvo_id,antes,depois')
