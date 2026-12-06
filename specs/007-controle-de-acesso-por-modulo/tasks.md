@@ -36,7 +36,7 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
   - Arquivo(s): `supabase/tests/gen-spec-007-prod-rollback.py`
   - Pronto quando: script gera um bloco único que termina em rollback e devolve `falhas=0`. Depende de: T006.
 
-- [ ] **T008** Aplicar a migração de base em produção (**autorização explícita do usuário**) e rodar o teste de produção; conferir o advisor de segurança nas funções novas.
+- [x] **T008** Aplicar a migração de base em produção (**autorização explícita do usuário**) e rodar o teste de produção; conferir o advisor de segurança nas funções novas.
   - Arquivo(s): produção + `supabase/README.md` (tabela de migrações)
   - Pronto quando: migração aplicada; teste `falhas=0`; advisor sem achado novo; nenhuma pessoa perdeu acesso (nenhuma exceção gravada). Depende de: T007.
 
