@@ -585,6 +585,20 @@ tbody tr:hover { background: #FAFAF8; }
 /* ===================== MODALS ===================== */
 .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); z-index: 2000; align-items: center; justify-content: center; }
 .modal-overlay.active { display: flex; }
+.acesso-modal { max-width: 760px; }
+.acesso-cabecalho { display: flex; gap: 16px; align-items: center; margin-bottom: 16px; }
+.acesso-avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--gold-primary); color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; flex: 0 0 auto; }
+.acesso-nota { background: rgba(212, 175, 55, 0.12); border: 1px solid var(--gold-primary); border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
+.acesso-cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.acesso-cartao { border: 1px solid var(--border-subtle); border-radius: 12px; padding: 12px 14px; }
+.acesso-cartao-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; margin-bottom: 8px; }
+.acesso-contador { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.acesso-acao { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+.acesso-erro { background: #fee2e2; color: #991b1b; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin-bottom: 12px; }
+.acesso-trilha-titulo { font-weight: 600; margin: 20px 0 8px; font-size: 13px; }
+.acesso-trilha { font-size: 12px; color: var(--text-secondary); max-height: 160px; overflow-y: auto; }
+.acesso-trilha-item { padding: 6px 0; border-bottom: 1px solid var(--border-subtle); }
+@media (max-width: 600px) { .acesso-modal { padding: 20px; } .acesso-cartoes { grid-template-columns: 1fr; } }
 .modal { background: #ffffff; border: 1px solid var(--border-subtle); border-radius: 16px; padding: 32px; max-width: 600px; width: 90%; position: relative; box-shadow: 0 20px 60px rgba(0,0,0,0.15); max-height: 90vh; overflow-y: auto; }
 .modal::before { content: none; }
 .modal-close { position: absolute; top: 16px; right: 16px; background: none; border: none; color: var(--text-secondary); font-size: 22px; cursor: pointer; width: 34px; height: 34px; border-radius: 50%; transition: all 0.2s; }
@@ -1717,6 +1731,12 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <p style="color: var(--text-secondary); font-size: 12px; margin-bottom: 12px;">A lista de colaboradores vem do portal central. Para incluir, editar, ativar ou inativar alguém, use o vpsistema.com; o Asset Manager apenas consulta esses dados para alocações, suporte, histórico e checklists.</p>
 <div class="config-list" id="config-colab-list"></div>
 </div>
+<div class="config-section" id="config-acesso-section" style="display: none;">
+<div class="config-section-title">Controle de Acesso</div>
+<p style="color: var(--text-secondary); font-size: 12px; margin-bottom: 12px;">Defina, por pessoa, quais ações cada módulo permite. O perfil-base (Administrador, Técnico ou Usuário) vem do vpsistema.com; aqui você só retira ações abaixo do padrão do perfil. A mudança vale no próximo carregamento da tela da pessoa.</p>
+<div class="filter-field" style="margin-bottom: 12px;"><input type="text" id="acesso-busca" placeholder="Buscar por nome, e-mail ou departamento..." oninput="renderAcessoLista()"></div>
+<div class="config-list" id="acesso-lista"></div>
+</div>
 </div>
 <!-- LOG DO SISTEMA (ADMIN) -->
 <div id="page-log" class="page">
@@ -1783,6 +1803,28 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 </div>
 </div>
 <!-- MODAL QR -->
+<div id="modal-acesso" class="modal-overlay">
+<div class="modal acesso-modal">
+<button class="modal-close" onclick="fecharModal(&#39;modal-acesso&#39;)" aria-label="Fechar">×</button>
+<div class="acesso-cabecalho">
+<div class="acesso-avatar" id="acesso-avatar" aria-hidden="true"></div>
+<div>
+<div class="modal-title" id="acesso-nome"></div>
+<div class="modal-subtitle" id="acesso-email"></div>
+<span class="badge" id="acesso-perfil"></span>
+</div>
+</div>
+<div id="acesso-nota" class="acesso-nota" style="display: none;">Administradores têm acesso total por padrão.</div>
+<div id="acesso-cartoes" class="acesso-cartoes"></div>
+<div id="acesso-erro" class="acesso-erro" role="alert" style="display: none;"></div>
+<div class="modal-actions">
+<button class="btn btn-secondary" onclick="fecharModal(&#39;modal-acesso&#39;)">Cancelar</button>
+<button class="btn btn-primary" id="acesso-salvar" onclick="salvarAcessoPessoa()">Salvar</button>
+</div>
+<div class="acesso-trilha-titulo">Histórico de alterações de acesso</div>
+<div id="acesso-trilha" class="acesso-trilha"></div>
+</div>
+</div>
 <div id="modal-qr" class="modal-overlay">
 <div class="modal">
 <button class="modal-close" onclick="fecharModal(&#39;modal-qr&#39;)" aria-label="Fechar">×</button>
@@ -2690,6 +2732,134 @@ function renderConfiguracoes() {
 renderConfigList();
 renderColabConfigList();
 renderTiposAtivoList();
+carregarAcessoPessoas();
+}
+// ---- Controle de Acesso (spec 007): só o Administrador; as regras vivem em js/domain/permissoes.js ----
+var acessoPessoas = [];
+var acessoAtual = null;
+function acessoIniciais(nome) {
+const partes = String(nome || '?').trim().split(/\s+/);
+return ((partes[0] || '?').charAt(0) + (partes.length > 1 ? partes[partes.length - 1].charAt(0) : '')).toUpperCase();
+}
+async function carregarAcessoPessoas() {
+const secao = document.getElementById('config-acesso-section');
+if (!secao) return;
+if (!isAdminUser() || !window.VP || !VP.acesso) { secao.style.display = 'none'; return; }
+secao.style.display = 'block';
+const lista = document.getElementById('acesso-lista');
+lista.innerHTML = '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Carregando...</div>';
+try {
+acessoPessoas = await VP.acesso.listarPessoas();
+renderAcessoLista();
+} catch (e) {
+lista.innerHTML = '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">' + escHtml(e.message) + '</div>';
+}
+}
+function renderAcessoLista() {
+const lista = document.getElementById('acesso-lista');
+if (!lista) return;
+const termo = (document.getElementById('acesso-busca').value || '').toLowerCase();
+const D = window.PermissoesDomain;
+const itens = acessoPessoas.filter(function(p) {
+return !termo || [p.nome, p.email, p.departamento].join(' ').toLowerCase().indexOf(termo) >= 0;
+});
+lista.innerHTML = itens.map(function(p) {
+const nRet = (p.retiradas || []).length;
+const nota = p.perfil_base === 'admin' ? 'acesso total' : (nRet ? nRet + ' ação(ões) retirada(s)' : 'padrão do perfil');
+return '<div class="config-item"><span class="config-item-text">' + escHtml(p.nome || '(sem nome)') + ' — ' + escHtml(p.departamento || '') + ' <span style="color: var(--text-muted); font-size: 11px;">(' + escHtml(roleLabel(p.perfil_base)) + ' · ' + nota + ')</span></span><div class="config-item-actions"><button class="btn btn-secondary btn-sm" onclick="abrirAcessoPessoa(&#39;' + escHtml(p.user_id) + '&#39;)">Gerenciar acesso</button></div></div>';
+}).join('') || '<div style="padding: 12px; color: var(--text-muted); font-size: 13px;">Nenhuma pessoa encontrada</div>';
+}
+function abrirAcessoPessoa(userId) {
+const pessoa = acessoPessoas.find(function(p) { return p.user_id === userId; });
+if (!pessoa || !isAdminUser()) return;
+acessoAtual = { pessoa: pessoa, original: (pessoa.retiradas || []).slice(), retiradas: (pessoa.retiradas || []).slice() };
+document.getElementById('acesso-avatar').textContent = acessoIniciais(pessoa.nome);
+document.getElementById('acesso-nome').textContent = pessoa.nome || '(sem nome)';
+document.getElementById('acesso-email').textContent = pessoa.email || '';
+document.getElementById('acesso-perfil').textContent = 'Perfil-base (portal): ' + roleLabel(pessoa.perfil_base);
+document.getElementById('acesso-nota').style.display = pessoa.perfil_base === 'admin' ? 'block' : 'none';
+document.getElementById('acesso-salvar').style.display = pessoa.perfil_base === 'admin' || pessoa.user_id === (VP.user && VP.user.id) ? 'none' : '';
+const erro = document.getElementById('acesso-erro');
+erro.style.display = 'none';
+if (pessoa.user_id === (VP.user && VP.user.id)) { erro.textContent = 'Ninguém altera o próprio acesso.'; erro.style.display = 'block'; }
+renderAcessoCartoes();
+document.getElementById('modal-acesso').classList.add('active');
+carregarTrilhaAcesso(pessoa.user_id);
+}
+function acessoSomenteLeitura() {
+return !acessoAtual || acessoAtual.pessoa.perfil_base === 'admin' || acessoAtual.pessoa.user_id === (VP.user && VP.user.id);
+}
+function renderAcessoCartoes() {
+const D = window.PermissoesDomain;
+const perfil = acessoAtual.pessoa.perfil_base;
+const efetivas = D.acoesEfetivas(perfil, acessoAtual.retiradas);
+const travado = acessoSomenteLeitura();
+document.getElementById('acesso-cartoes').innerHTML = D.MODULOS.map(function(m) {
+const r = D.resumoGrupo(efetivas, m.chave, perfil);
+const acoes = m.acoes.map(function(a) {
+const doPerfil = D.padraoDoPerfil(perfil).indexOf(a.chave) >= 0;
+const marcada = D.temAcao(efetivas, a.chave);
+return '<label class="acesso-acao"><input type="checkbox" ' + (marcada ? 'checked ' : '') + ((travado || !doPerfil) ? 'disabled ' : '') + 'onchange="alternarAcessoAcao(&#39;' + a.chave + '&#39;, this.checked)"> ' + escHtml(a.rotulo) + (doPerfil ? '' : ' <span style="color: var(--text-muted); font-size: 11px;">(fora do perfil)</span>') + '</label>';
+}).join('');
+return '<div class="acesso-cartao"><div class="acesso-cartao-topo"><label class="acesso-acao"><input type="checkbox" data-grupo="' + m.chave + '" ' + (r.estado === 'todas' ? 'checked ' : '') + ((travado || r.total === 0) ? 'disabled ' : '') + 'onchange="alternarAcessoGrupo(&#39;' + m.chave + '&#39;, this.checked)"> ' + escHtml(m.rotulo) + '</label><span class="acesso-contador">' + r.marcadas + '/' + r.total + '</span></div>' + acoes + '</div>';
+}).join('');
+document.querySelectorAll('#acesso-cartoes input[data-grupo]').forEach(function(cb) {
+const r = D.resumoGrupo(efetivas, cb.getAttribute('data-grupo'), perfil);
+cb.indeterminate = r.estado === 'parcial';
+});
+}
+function alternarAcessoGrupo(modulo, marcar) {
+if (acessoSomenteLeitura()) return;
+acessoAtual.retiradas = window.PermissoesDomain.alternarGrupo(acessoAtual.retiradas, acessoAtual.pessoa.perfil_base, modulo, marcar);
+renderAcessoCartoes();
+}
+function alternarAcessoAcao(chave, marcar) {
+if (acessoSomenteLeitura()) return;
+acessoAtual.retiradas = window.PermissoesDomain.alternarAcao(acessoAtual.retiradas, acessoAtual.pessoa.perfil_base, chave, marcar);
+renderAcessoCartoes();
+}
+async function salvarAcessoPessoa() {
+if (acessoSomenteLeitura()) return;
+const D = window.PermissoesDomain;
+const norm = D.normalizarRetiradas(acessoAtual.pessoa.perfil_base, acessoAtual.retiradas);
+const erro = document.getElementById('acesso-erro');
+if (!norm.ok) { erro.textContent = 'Seleção inválida para este perfil.'; erro.style.display = 'block'; return; }
+const diff = D.diffRetiradas(acessoAtual.original, norm.retiradas);
+if (!diff.adicionadas.length && !diff.removidas.length) { showToast('Nenhuma alteração para salvar'); return; }
+const botao = document.getElementById('acesso-salvar');
+botao.disabled = true;
+erro.style.display = 'none';
+try {
+await VP.acesso.salvar(acessoAtual.pessoa.user_id, norm.retiradas);
+acessoAtual.pessoa.retiradas = norm.retiradas.slice();
+acessoAtual.original = norm.retiradas.slice();
+acessoAtual.retiradas = norm.retiradas.slice();
+addLog('Acesso Alterado', 'Acesso de ' + (acessoAtual.pessoa.nome || '') + ' — retirou: ' + (diff.adicionadas.join(', ') || '(nada)') + '; devolveu: ' + (diff.removidas.join(', ') || '(nada)'), 'alteracao');
+showToast('Acesso salvo. Vale no próximo carregamento da tela da pessoa.');
+renderAcessoLista();
+carregarTrilhaAcesso(acessoAtual.pessoa.user_id);
+} catch (e) {
+erro.textContent = e.message;
+erro.style.display = 'block';
+} finally {
+botao.disabled = false;
+}
+}
+async function carregarTrilhaAcesso(userId) {
+const box = document.getElementById('acesso-trilha');
+box.textContent = 'Carregando...';
+try {
+const trilha = await VP.acesso.auditoria(userId);
+box.innerHTML = trilha.map(function(t) {
+const d = window.PermissoesDomain.diffRetiradas(t.antes, t.depois);
+const partes = [];
+if (d.adicionadas.length) partes.push('retirou: ' + d.adicionadas.join(', '));
+if (d.removidas.length) partes.push('devolveu: ' + d.removidas.join(', '));
+return '<div class="acesso-trilha-item">' + new Date(t.alterado_em).toLocaleString('pt-BR') + ' — ' + escHtml(partes.join(' | ') || 'sem diferença') + '</div>';
+}).join('') || 'Nenhuma alteração registrada.';
+} catch (e) {
+box.textContent = e.message;
+}
 }
 function renderTiposAtivoList() {
 const customizados = JSON.parse(localStorage.getItem(SK.tiposAtivo) || '[]');

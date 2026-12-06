@@ -474,6 +474,47 @@
     }
   };
 
+  // ---- Controle de acesso por módulo (spec 007) ----
+  // Funções do banco: minhas_permissoes, acesso_listar_pessoas, acesso_definir (migração 20261205231500).
+  // Erro 42501 vira "Sem permissão"; qualquer outra falha vira mensagem genérica (o login nunca depende disto).
+  function erroAcesso(e) {
+    var err = new Error(e && e.code === '42501' ? 'Sem permissão' : 'Não foi possível concluir a operação. Tente novamente.');
+    err.code = (e && e.code) || null;
+    return err;
+  }
+  VP.permissoes = {
+    // Ações efetivas da pessoa logada (array de chaves) ou null se o banco não responder: quem chama cai no padrão do perfil.
+    carregar: async function () {
+      if (!VP.authed || !client) return null;
+      try {
+        var r = await db().rpc('minhas_permissoes');
+        if (r && r.error) return null;
+        return Array.isArray(r && r.data) ? r.data : null;
+      } catch (e) { return null; }
+    }
+  };
+  VP.acesso = {
+    // Só o Administrador (o banco recusa os demais). Devolve [{user_id, nome, email, departamento, nivel, perfil_base, ativo, retiradas}].
+    listarPessoas: async function () {
+      var r = await db().rpc('acesso_listar_pessoas');
+      if (r && r.error) throw erroAcesso(r.error);
+      return (r && r.data) || [];
+    },
+    // Substitui o conjunto de retiradas da pessoa (o banco valida perfil, chaves e grava a auditoria).
+    salvar: async function (alvoId, retiradas) {
+      var r = await db().rpc('acesso_definir', { p_alvo: alvoId, p_retiradas: retiradas || [] });
+      if (r && r.error) throw erroAcesso(r.error);
+      return true;
+    },
+    // Trilha de auditoria de uma pessoa (mais recentes primeiro). Só o Administrador lê.
+    auditoria: async function (alvoId) {
+      var r = await db().from('acesso_auditoria').select('id,alterado_em,autor_id,alvo_id,antes,depois')
+        .eq('alvo_id', alvoId).order('alterado_em', { ascending: false }).limit(50);
+      if (r && r.error) throw erroAcesso(r.error);
+      return (r && r.data) || [];
+    }
+  };
+
   // Vincula o colaborador (perfil) a um termo legado cujo colaborador_id estava nulo. O banco só aceita este
   // update em termo assinado quando a coluna estava nula (nada do conteúdo assinado muda).
   VP.termoVincularColaborador = async function (termoId, colaboradorId) {
