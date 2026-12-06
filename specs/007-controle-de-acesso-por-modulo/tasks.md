@@ -126,7 +126,7 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
 
 ## Fase 6 — Imposição no servidor (Entrega D: uma migração por módulo, cada aplicação com autorização explícita)
 
-- [ ] **T028** Migração de RLS do módulo **checklists**: acrescentar `pode('checklists.<acao>')` às políticas de `checklists`, `checklist_items`, `checklist_signatures`, sem remover as atuais, e escrever o teste local (ação retirada é recusada; sem exceção, comportamento idêntico ao anterior).
+- [x] **T028** Migração de RLS do módulo **checklists**: acrescentar `pode('checklists.<acao>')` (políticas restritivas) à coleção `checklists` do `app_state` — as tabelas legadas `checklists`/`checklist_items`/`checklist_signatures` estão vazias e fora de uso (inventário, regra 1) —, sem remover as atuais, e escrever o teste local (ação retirada é recusada; sem exceção, comportamento idêntico ao anterior).
   - Arquivo(s): `supabase/migrations/<timestamp>_asset_manager_acesso_rls_checklists.sql`, `supabase/tests/spec-007-rls.test.sql`
   - Pronto quando: o Usuário continua lendo e sincronizando exatamente como no inventário; teste local verde; nenhuma política existente removida. Depende de: T008, T027.
 

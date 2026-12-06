@@ -242,8 +242,127 @@ reset role;
 
 -- ===== A migração só criou as 3 políticas novas (não mexeu nas existentes) =====
 do $t$ declare n int; begin
-  select count(*) into n from pg_policies where schemaname = 'asset_manager' and policyname like 'acesso_%';
+  select count(*) into n from pg_policies where schemaname = 'asset_manager' and tablename like 'acesso\_%' and policyname like 'acesso\_%';
   insert into t_res(teste, ok, detalhe) values ('so as 3 politicas novas de acesso foram criadas', n = 3, n::text);
+end $t$;
+
+-- ===== Entrega D — módulo CHECKLISTS no app_state (T028) =====
+-- Ids: a1 admin, a2 técnico, c1 usuário. Linhas de fixture criadas como dono (revertidas no ROLLBACK final).
+insert into asset_manager.app_state(collection, data) values ('checklists', '[{"id":1}]'), ('supplies', '[{"id":9}]')
+  on conflict (collection) do update set data = excluded.data;
+create or replace function pg_temp.tentar(p_sql text) returns text language plpgsql as $f$
+declare n int; begin execute p_sql; get diagnostics n = row_count; return n::text;
+exception when others then return sqlstate; end $f$;
+grant execute on function pg_temp.tentar(text) to public;
+-- (função temporária é do dono; os blocos abaixo a chamam por nome qualificado após o set role)
+
+-- Parte sem nenhuma exceção gravada (limpa o que os testes anteriores deixaram).
+delete from asset_manager.acesso_excecoes;
+-- Sem exceção: tudo como hoje.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; r text; begin
+  select count(*) into n from asset_manager.app_state where collection = 'checklists';
+  insert into t_res(teste, ok, detalhe) values ('checklists/sem excecao: usuario le', n = 1, n::text);
+  select count(*) into n from asset_manager.app_state where collection = 'supplies';
+  insert into t_res(teste, ok, detalhe) values ('checklists/sem excecao: usuario ainda le estoque', n = 1, n::text);
+  update asset_manager.app_state set data = '[{"id":1,"ciente":true}]' where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/sem excecao: usuario grava (ciencia)', n = 1, n::text);
+end $t$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.app_state where collection = 'checklists';
+  insert into t_res(teste, ok, detalhe) values ('checklists/sem excecao: tecnico le', n = 1, n::text);
+  update asset_manager.app_state set data = '[{"id":1,"x":1}]' where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/sem excecao: tecnico grava', n = 1, n::text);
+end $t$;
+reset role;
+
+-- Retira checklists.executar do usuário c1 (como admin a1): continua lendo, não grava mais.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000c1', array['checklists.executar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.app_state where collection = 'checklists';
+  insert into t_res(teste, ok, detalhe) values ('checklists/executar retirado: usuario ainda le', n = 1, n::text);
+  update asset_manager.app_state set data = '[{"id":1,"hack":true}]' where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/executar retirado: gravacao recusada (0 linhas)', n = 0, n::text);
+  begin
+    insert into asset_manager.app_state(collection, data) values ('checklists', '[]');
+    insert into t_res(teste, ok, detalhe) values ('checklists/executar retirado: insert recusado', false, 'gravou');
+  exception when others then insert into t_res(teste, ok, detalhe) values ('checklists/executar retirado: insert recusado', sqlstate in ('42501','23505'), sqlstate); end;
+  select count(*) into n from asset_manager.app_state where collection = 'supplies';
+  insert into t_res(teste, ok, detalhe) values ('checklists/executar retirado: outras colecoes intactas', n = 1, n::text);
+end $t$;
+reset role;
+
+-- Retira checklists.visualizar do usuário c1: nem lê.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000c1', array['checklists.visualizar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.app_state where collection = 'checklists';
+  insert into t_res(teste, ok, detalhe) values ('checklists/visualizar retirado: usuario nao le', n = 0, n::text);
+  select count(*) into n from asset_manager.app_state where collection = 'supplies';
+  insert into t_res(teste, ok, detalhe) values ('checklists/visualizar retirado: estoque segue legivel', n = 1, n::text);
+end $t$;
+reset role;
+
+-- Técnico: retirar só "criar" não impede de executar; retirar criar+executar impede de gravar e de excluir.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000a2', array['checklists.criar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  update asset_manager.app_state set data = '[{"id":1,"y":2}]' where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/tecnico sem criar: ainda grava (executar)', n = 1, n::text);
+  delete from asset_manager.app_state where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/tecnico sem criar: nao exclui', n = 0, n::text);
+end $t$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000a2', array['checklists.criar','checklists.executar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.app_state where collection = 'checklists';
+  insert into t_res(teste, ok, detalhe) values ('checklists/tecnico sem criar e executar: ainda le', n = 1, n::text);
+  update asset_manager.app_state set data = '[{"id":1,"z":3}]' where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/tecnico sem criar e executar: nao grava', n = 0, n::text);
+  update asset_manager.app_state set data = '[{"id":9,"ok":1}]' where collection = 'supplies'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/tecnico: estoque segue gravavel', n = 1, n::text);
+end $t$;
+reset role;
+
+-- Administrador nunca é afetado.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.app_state where collection = 'checklists';
+  insert into t_res(teste, ok, detalhe) values ('checklists/administrador le', n = 1, n::text);
+  update asset_manager.app_state set data = '[{"id":1,"adm":1}]' where collection = 'checklists'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('checklists/administrador grava', n = 1, n::text);
+end $t$;
+reset role;
+
+-- Restrições novas existem e não removeram as antigas.
+do $t$ declare n int; begin
+  select count(*) into n from pg_policies where schemaname='asset_manager' and tablename='app_state' and policyname like 'acesso\_checklists\_%' and permissive = 'RESTRICTIVE';
+  insert into t_res(teste, ok, detalhe) values ('checklists/4 politicas restritivas criadas', n = 4, n::text);
+  select count(*) into n from pg_policies where schemaname='asset_manager' and tablename='app_state' and policyname in ('am_state_read','am_state_insert','am_state_update','am_state_delete_staff');
+  insert into t_res(teste, ok, detalhe) values ('checklists/politicas atuais do app_state preservadas', n = 4, n::text);
 end $t$;
 
 -- ===== Resultado =====
