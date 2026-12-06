@@ -96,31 +96,31 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
 
 ## Fase 5 — Efeito na tela (Entrega C)
 
-- [ ] **T021** Fazer a página **Log do Sistema** exibir as entradas de auditoria de acessos (autor, pessoa afetada, antes e depois), só para o Administrador.
+- [x] **T021** Fazer a página **Log do Sistema** exibir as entradas de auditoria de acessos (autor, pessoa afetada, antes e depois), só para o Administrador.
   - Arquivo(s): `public/index.html`, `public/vp-integration.js`
   - Pronto quando: cenário 7 da spec; alteração salva aparece no Log com antes e depois. Depende de: T020.
 
-- [ ] **T022** Carregar as ações efetivas no login e expor `temAcao(chave)` ao `index.html`; sem retirada, o comportamento atual não muda.
+- [x] **T022** Carregar as ações efetivas no login e expor `temAcao(chave)` ao `index.html`; sem retirada, o comportamento atual não muda.
   - Arquivo(s): `public/index.html`, `public/vp-integration.js`
   - Pronto quando: regressão por perfil: menu e botões idênticos aos de hoje quando nada foi retirado. Depende de: T020.
 
-- [ ] **T023** Menu lateral e `showPage()` por `temAcao('<modulo>.visualizar')`, com página "Sem permissão" para acesso direto por endereço.
+- [x] **T023** Menu lateral e `showPage()` por `temAcao('<modulo>.visualizar')`, com página "Sem permissão" para acesso direto por endereço.
   - Arquivo(s): `public/index.html`
   - Pronto quando: cenário 3 da spec; nenhum dado é carregado na página bloqueada. Depende de: T022.
 
-- [ ] **T024** Botões do módulo Ativos (cadastrar, editar, alterar status, descartar, etiqueta/QR).
+- [x] **T024** Botões do módulo Ativos (cadastrar, editar, alterar status, descartar, etiqueta/QR).
   - Arquivo(s): `public/index.html`
   - Pronto quando: botões somem/desabilitam conforme a ação; sem retirada, nada muda. Depende de: T023.
 
-- [ ] **T025** Botões de Estoque, Alocações e Termos (gerar; PDF só na tela).
+- [x] **T025** Botões de Estoque, Alocações e Termos (gerar; PDF só na tela).
   - Arquivo(s): `public/index.html`
   - Pronto quando: idem. Depende de: T023.
 
-- [ ] **T026** Botões de Suporte, Checklists, Histórico, Relatórios (exportar) e Log.
+- [x] **T026** Botões de Suporte, Checklists, Histórico, Relatórios (exportar) e Log.
   - Arquivo(s): `public/index.html`
   - Pronto quando: idem. Depende de: T023.
 
-- [ ] **T027** Teste de regressão por perfil (administrador, técnico, usuário) comparando o menu e os botões antes/depois, sem retiradas.
+- [x] **T027** Teste de regressão por perfil (administrador, técnico, usuário) comparando o menu e os botões antes/depois, sem retiradas.
   - Arquivo(s): `tests/ui/permissoes-regressao.test.mjs`
   - Pronto quando: teste verde; falha se algum perfil perder ou ganhar acesso sem exceção gravada. Depende de: T024, T025, T026.
 

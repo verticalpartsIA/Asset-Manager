@@ -149,3 +149,46 @@ test('diffRetiradas lista adicionadas e removidas, em ordem', () => {
     { adicionadas: [], removidas: ['ativos.editar'] });
   assert.deepEqual(diffRetiradas(null, null), { adicionadas: [], removidas: [] });
 });
+
+// ---- Entrega C: efeito na tela (T022–T027) ----
+import { perfilDeRole, retiradaEfetiva, paginaBloqueada, PAGINA_MODULO, SELETORES_POR_ACAO } from '../../public/js/domain/permissoes.js';
+
+test('perfilDeRole converte o papel da tela no perfil do catálogo', () => {
+  assert.equal(perfilDeRole('admin'), 'admin');
+  assert.equal(perfilDeRole('tecnico'), 'tecnico');
+  assert.equal(perfilDeRole('user'), 'usuario');
+  assert.equal(perfilDeRole(undefined), 'usuario');
+});
+
+test('retiradaEfetiva: sem efetivas carregadas ou sem retirada, nada muda (regressão)', () => {
+  for (const perfil of ['admin', 'tecnico', 'usuario']) {
+    const efetivas = acoesEfetivas(perfil, []);
+    for (const a of ACOES) {
+      assert.equal(retiradaEfetiva(perfil, efetivas, a.chave), false, perfil + ' ' + a.chave);
+      assert.equal(retiradaEfetiva(perfil, null, a.chave), false);
+    }
+    for (const pag of Object.keys(PAGINA_MODULO)) assert.equal(paginaBloqueada(perfil, efetivas, pag), false);
+  }
+});
+
+test('retiradaEfetiva: só marca o que o perfil tem por padrão e foi retirado; administrador nunca', () => {
+  const efetivas = acoesEfetivas('usuario', ['checklists.executar']);
+  assert.equal(retiradaEfetiva('usuario', efetivas, 'checklists.executar'), true);
+  assert.equal(retiradaEfetiva('usuario', efetivas, 'ativos.visualizar'), false);
+  assert.equal(retiradaEfetiva('usuario', efetivas, 'ativos.editar'), false); // o usuário não tem por padrão: não é "retirada"
+  assert.equal(retiradaEfetiva('admin', [], 'ativos.editar'), false);
+});
+
+test('Visualizar retirado bloqueia a página (inclusive meus-dispositivos) e só ela', () => {
+  const efetivas = acoesEfetivas('usuario', ['ativos.visualizar']);
+  assert.equal(paginaBloqueada('usuario', efetivas, 'ativos'), true);
+  assert.equal(paginaBloqueada('usuario', efetivas, 'meus-dispositivos'), true);
+  assert.equal(paginaBloqueada('usuario', efetivas, 'suporte'), false);
+  assert.equal(paginaBloqueada('usuario', efetivas, 'configuracoes'), false);
+});
+
+test('mapas da tela só citam módulos e ações que existem no catálogo', () => {
+  const chaves = new Set(ACOES.map((a) => a.chave));
+  for (const chave of Object.keys(SELETORES_POR_ACAO)) assert.ok(chaves.has(chave), chave);
+  for (const modulo of Object.values(PAGINA_MODULO)) assert.ok(chaves.has(modulo + '.visualizar'), modulo);
+});

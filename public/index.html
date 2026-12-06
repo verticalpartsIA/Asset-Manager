@@ -1738,6 +1738,11 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="config-list" id="acesso-lista"></div>
 </div>
 </div>
+<!-- SEM PERMISSÃO (spec 007) -->
+<div id="page-sem-permissao" class="page">
+<h1 class="page-heading">Sem permissão</h1>
+<p class="page-subtitle">Você não tem acesso a esta área. Se precisar dela, fale com um Administrador.</p>
+</div>
 <!-- LOG DO SISTEMA (ADMIN) -->
 <div id="page-log" class="page">
 <h1 class="page-heading">Log do Sistema</h1>
@@ -1745,6 +1750,7 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div class="log-tabs">
 <button class="suporte-tab" id="btn-log-tab-alteracoes" onclick="showLogTab(&#39;alteracoes&#39;, this)">Alterações do Sistema</button>
 <button class="suporte-tab" id="btn-log-tab-emails" onclick="showLogTab(&#39;emails&#39;, this)">Fila de E-mails</button>
+<button class="suporte-tab" id="btn-log-tab-acessos" onclick="showLogTab(&#39;acessos&#39;, this)">Acessos</button>
 </div>
 <div id="log-view-alteracoes">
 <div class="log-filters">
@@ -1786,6 +1792,12 @@ Se você esqueceu sua sen...</div><div class="article-tags"><span class="tag">se
 <div id="log-container" style="max-height: 600px; overflow-y: auto;">
 <div id="log-list"></div>
 </div>
+</div>
+</div>
+<div id="log-view-acessos" style="display: none;">
+<div class="table-card">
+<div class="table-header-bar"><div class="table-title">Alterações de Acesso (auditoria)</div></div>
+<div id="acessos-log-list" style="max-height: 600px; overflow-y: auto;"></div>
 </div>
 </div>
 <div id="log-view-emails" style="display: none;">
@@ -2634,6 +2646,7 @@ purgeTrashAntiga();
 const initialPage = pageFromCurrentPath() || defaultPageForUser(userData);
 showPage(initialPage, navForPage(initialPage), true);
 iniciarPollingNotificacoes();
+carregarAcessoEfetivo();
 }
 function logout() {
 if (notifPollInterval) { clearInterval(notifPollInterval); notifPollInterval = null; }
@@ -2693,6 +2706,7 @@ showToast('Acesso restrito. Usuários comuns podem ver apenas seus ativos sob tu
 pageName = 'ativos';
 btn = document.getElementById('nav-ativos');
 }
+if (acessoPaginaBloqueada(pageName)) { pageName = 'sem-permissao'; btn = null; skipRouteUpdate = true; }
 if (!document.getElementById('page-' + pageName)) {
 pageName = defaultPageForUser(currentUser);
 btn = navForPage(pageName);
@@ -2727,6 +2741,72 @@ const activePage = document.querySelector('.page.active').id.replace('page-', ''
 const activeNav = document.querySelector('.nav-item.active');
 showPage(activePage, activeNav);
 showToast('Dados atualizados com sucesso');
+}
+// ---- Efeito do controle de acesso na tela (spec 007, Entrega C) ----
+// A tela só ESCONDE o que foi retirado; sem retirada (ou sem resposta do banco) fica exatamente como antes.
+// Quem recusa de verdade é o servidor (Entrega D). Regras puras em js/domain/permissoes.js.
+var acessoEfetivas = null;
+function acessoPerfil() { return window.PermissoesDomain.perfilDeRole(currentUser && currentUser.role); }
+function acessoRetirou(chave) {
+return !!(window.PermissoesDomain && currentUser) && window.PermissoesDomain.retiradaEfetiva(acessoPerfil(), acessoEfetivas, chave);
+}
+function acessoPaginaBloqueada(pagina) {
+return !!(window.PermissoesDomain && currentUser) && window.PermissoesDomain.paginaBloqueada(acessoPerfil(), acessoEfetivas, pagina);
+}
+function aplicarAcessoNaTela() {
+if (!window.PermissoesDomain || !currentUser || !Array.isArray(acessoEfetivas)) return;
+const D = window.PermissoesDomain;
+Object.keys(D.PAGINA_MODULO).forEach(function(pagina) {
+if (!acessoPaginaBloqueada(pagina)) return;
+const nav = document.getElementById(PAGE_TO_NAV_ID[pagina]);
+if (nav) nav.style.display = 'none';
+});
+Object.keys(D.SELETORES_POR_ACAO).forEach(function(chave) {
+if (!acessoRetirou(chave)) return;
+document.querySelectorAll(D.SELETORES_POR_ACAO[chave].join(',')).forEach(function(el) {
+if (el.style.display !== 'none') el.style.display = 'none';
+});
+});
+}
+var _acessoAgendado = false;
+function agendarAplicarAcesso() {
+if (_acessoAgendado) return;
+_acessoAgendado = true;
+setTimeout(function() { _acessoAgendado = false; aplicarAcessoNaTela(); }, 0);
+}
+async function carregarAcessoEfetivo() {
+acessoEfetivas = null;
+if (!window.VP || !VP.permissoes) return;
+acessoEfetivas = await VP.permissoes.carregar();
+if (!Array.isArray(acessoEfetivas)) return;
+aplicarAcessoNaTela();
+const ativa = document.querySelector('.page.active');
+const pagina = ativa ? ativa.id.replace('page-', '') : null;
+if (pagina && acessoPaginaBloqueada(pagina)) showPage(pagina, null, true);
+if (window.MutationObserver && !window._acessoObserver) {
+window._acessoObserver = new MutationObserver(agendarAplicarAcesso);
+window._acessoObserver.observe(document.getElementById('main-app'), { childList: true, subtree: true });
+}
+}
+async function renderLogAcessos() {
+const box = document.getElementById('acessos-log-list');
+if (!box) return;
+if (!isAdminUser() || !window.VP || !VP.acesso) { box.innerHTML = '<div style="padding: 20px; color: var(--text-muted);">Sem permissão</div>'; return; }
+box.innerHTML = '<div style="padding: 20px; color: var(--text-muted);">Carregando...</div>';
+try {
+const nomes = {};
+(acessoPessoas.length ? acessoPessoas : await VP.acesso.listarPessoas()).forEach(function(p) { nomes[p.user_id] = p.nome; });
+const linhas = await VP.acesso.auditoriaGeral();
+box.innerHTML = linhas.map(function(t) {
+const d = window.PermissoesDomain.diffRetiradas(t.antes, t.depois);
+const partes = [];
+if (d.adicionadas.length) partes.push('retirou: ' + d.adicionadas.join(', '));
+if (d.removidas.length) partes.push('devolveu: ' + d.removidas.join(', '));
+return '<div class="log-entry"><div class="log-timestamp">' + new Date(t.alterado_em).toLocaleString('pt-BR') + '</div><div class="log-action"><strong>' + escHtml(nomes[t.alvo_id] || t.alvo_id) + '</strong>: ' + escHtml(partes.join(' | ') || 'sem diferença') + '</div><div class="log-user">Por: ' + escHtml(nomes[t.autor_id] || t.autor_id) + ' | Antes: ' + escHtml((t.antes || []).join(', ') || '(nenhuma retirada)') + ' | Depois: ' + escHtml((t.depois || []).join(', ') || '(nenhuma retirada)') + '</div></div>';
+}).join('') || '<div style="padding: 20px; color: var(--text-muted);">Nenhuma alteração de acesso registrada.</div>';
+} catch (e) {
+box.innerHTML = '<div style="padding: 20px; color: var(--text-muted);">' + escHtml(e.message) + '</div>';
+}
 }
 function renderConfiguracoes() {
 renderConfigList();
@@ -6662,10 +6742,12 @@ return '<div class="email-log-item"><div class="email-log-top"><span class="emai
 function showLogTab(tab, btn) {
 document.getElementById('log-view-alteracoes').style.display = tab === 'alteracoes' ? 'block' : 'none';
 document.getElementById('log-view-emails').style.display = tab === 'emails' ? 'block' : 'none';
+document.getElementById('log-view-acessos').style.display = tab === 'acessos' ? 'block' : 'none';
 document.querySelectorAll('#page-log .suporte-tab').forEach(function(t) { t.classList.remove('active'); });
 if (btn) btn.classList.add('active');
 if (tab === 'alteracoes') filtrarLog();
 if (tab === 'emails') renderFilaEmails();
+if (tab === 'acessos') renderLogAcessos();
 }
 
 /* ---------- UPLOAD MÚLTIPLO (CHAMADOS) ---------- */
