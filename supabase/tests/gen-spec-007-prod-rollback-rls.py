@@ -1,14 +1,60 @@
 #!/usr/bin/env python3
 """Gera o teste de comportamento (com ROLLBACK) das migrações de RLS por módulo da spec 007 (Entrega D).
 Uso: python3 gen-spec-007-prod-rollback-rls.py <modulo> <id_admin> <id_usuario>
-Módulos suportados: checklists. O bloco termina em `raise exception` (nada fica gravado) e devolve falhas=N total=M."""
+Módulos suportados: checklists, historico. O bloco termina em `raise exception` (nada fica gravado) e devolve falhas=N total=M."""
 import re
 import sys
 
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
 
 
+def historico(adm, usr):
+    return f"""do $teste$
+declare
+  adm uuid := '{adm}';
+  usr uuid := '{usr}';
+  n int; resumo text; res jsonb := '[]'::jsonb;
+begin
+  -- fixture dentro da transacao (revertida no fim): ativo alocado ao usuario e outro ativo sem alocacao
+  insert into asset_manager.assets(uid, status) values ('VP-ZZ-ACESSO-1', 'Alocado'), ('VP-ZZ-ACESSO-2', 'Disponível');
+  insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+    select id, 'ZZ-ACESSO-AL1', true, jsonb_build_object('employee_id', usr::text) from asset_manager.assets where uid = 'VP-ZZ-ACESSO-1';
+  insert into asset_manager.asset_history_entries(id, asset_uid, origem, details) values
+    ('ZZ-ACESSO-H1', 'VP-ZZ-ACESSO-1', 'sistema', '{{"parecer":"a"}}'), ('ZZ-ACESSO-H2', 'VP-ZZ-ACESSO-2', 'sistema', '{{"parecer":"b"}}');
+  delete from asset_manager.acesso_excecoes where user_id = usr;
+
+  execute 'set local role authenticated'; perform set_config('request.jwt.claim.sub', usr::text, true);
+  select count(*) into n from asset_manager.asset_history_entries where id like 'ZZ-ACESSO-%';
+  res := res || jsonb_build_object('t', 'usuario le so o historico do ativo alocado a ele (1)', 'ok', n = 1);
+  res := res || jsonb_build_object('t', 'acao_retirada(historico.visualizar) falsa para o usuario', 'ok', not asset_manager.acao_retirada('historico.visualizar'));
+  begin
+    insert into asset_manager.asset_history_entries(id, asset_uid, details) values ('ZZ-ACESSO-H3', 'VP-ZZ-ACESSO-2', '{{}}');
+    res := res || jsonb_build_object('t', 'usuario nao insere historico (continua como antes)', 'ok', false);
+  exception when others then
+    res := res || jsonb_build_object('t', 'usuario nao insere historico (continua como antes)', 'ok', sqlstate = '42501');
+  end;
+  execute 'reset role'; perform set_config('request.jwt.claim.sub', '', true);
+
+  execute 'set local role authenticated'; perform set_config('request.jwt.claim.sub', adm::text, true);
+  select count(*) into n from asset_manager.asset_history_entries where id like 'ZZ-ACESSO-%';
+  res := res || jsonb_build_object('t', 'administrador le os dois', 'ok', n = 2);
+  res := res || jsonb_build_object('t', 'acao_retirada falsa para o administrador', 'ok', not asset_manager.acao_retirada('historico.visualizar'));
+  insert into asset_manager.asset_history_entries(id, asset_uid, details) values ('ZZ-ACESSO-H4', 'VP-ZZ-ACESSO-2', '{{}}');
+  res := res || jsonb_build_object('t', 'administrador insere historico', 'ok', true);
+  execute 'reset role'; perform set_config('request.jwt.claim.sub', '', true);
+
+  select string_agg(case when (e->>'ok')::boolean then 'ok     ' else 'FALHA  ' end || (e->>'t'), E'\\n' order by ord),
+         count(*) filter (where not (e->>'ok')::boolean) into resumo, n
+  from jsonb_array_elements(res) with ordinality as x(e, ord);
+  raise exception E'RESULTADO_DO_TESTE falhas=% total=%\\n%', n, jsonb_array_length(res), resumo;
+end;
+$teste$;
+"""
+
+
 def gerar(modulo, adm, usr):
+    if modulo == 'historico':
+        return historico(adm, usr)
     if modulo != 'checklists':
         raise SystemExit('modulo nao suportado: ' + modulo)
     return f"""do $teste$
