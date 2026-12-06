@@ -37,7 +37,7 @@ function criarAmbiente(respostas) {
       stopAutoRefresh: async function () { chamadas.push({ tabela: 'auth', op: 'stopAutoRefresh' }); }
     },
     from: function (t) { return cadeia(t); },
-    schema: function () { return { from: function (t) { return cadeia(t); }, rpc: function (n) { return cadeia('rpc:' + n); } }; }
+    schema: function () { return { from: function (t) { return cadeia(t); }, rpc: function (n, a) { chamadas.push({ tabela: 'rpc:' + n, op: 'rpc-args', args: a }); return cadeia('rpc:' + n); } }; }
   };
   const elementos = [];
   const documento = {
@@ -676,4 +676,49 @@ test('Spec 006: materializar histórico usa upsert que ignora duplicados', async
   assert.equal(up.opts.ignoreDuplicates, true);
   assert.equal(up.opts.onConflict, 'id');
   assert.equal(up.args[0].id, 'AUTO-AL-1');
+});
+
+test('Spec 007: permissoes.carregar devolve as ações efetivas e cai em null se a RPC falhar', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'rpc:minhas_permissoes') return { data: ['ativos.visualizar', 'termos.visualizar'], error: null };
+    return { data: null, error: null };
+  });
+  assert.equal(JSON.stringify(await amb.VP.permissoes.carregar()), JSON.stringify(['ativos.visualizar', 'termos.visualizar']));
+  const falha = await iniciar(function (t) {
+    if (t === 'rpc:minhas_permissoes') return { data: null, error: { code: '42883', message: 'function does not exist' } };
+    return { data: null, error: null };
+  });
+  assert.equal(await falha.VP.permissoes.carregar(), null);
+});
+
+test('Spec 007: acesso.listarPessoas e salvar chamam as funções do banco com os argumentos certos', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'rpc:acesso_listar_pessoas') return { data: [{ user_id: 'p1', nome: 'Ana', retiradas: [] }], error: null };
+    return { data: null, error: null };
+  });
+  const lista = await amb.VP.acesso.listarPessoas();
+  assert.equal(lista.length, 1);
+  assert.equal(await amb.VP.acesso.salvar('p1', ['checklists.executar']), true);
+  const c = amb.chamadas.find((x) => x.tabela === 'rpc:acesso_definir' && x.op === 'rpc-args');
+  assert.equal(JSON.stringify(c.args), JSON.stringify({ p_alvo: 'p1', p_retiradas: ['checklists.executar'] }));
+});
+
+test('Spec 007: erro 42501 vira "Sem permissão"; outras falhas viram mensagem genérica', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'rpc:acesso_definir') return { data: null, error: { code: '42501', message: 'sem permissão' } };
+    if (t === 'rpc:acesso_listar_pessoas') return { data: null, error: { code: '57014', message: 'timeout' } };
+    return { data: null, error: null };
+  });
+  await assert.rejects(() => amb.VP.acesso.salvar('p1', []), (e) => e.message === 'Sem permissão' && e.code === '42501');
+  await assert.rejects(() => amb.VP.acesso.listarPessoas(), (e) => /Não foi possível/.test(e.message) && e.code === '57014');
+});
+
+test('Spec 007: acesso.auditoria lê a trilha da pessoa, mais recentes primeiro', async () => {
+  const amb = await iniciar(function (t) {
+    if (t === 'acesso_auditoria') return { data: [{ id: 2, alvo_id: 'p1', antes: [], depois: ['ativos.editar'] }], error: null };
+    return { data: null, error: null };
+  });
+  const trilha = await amb.VP.acesso.auditoria('p1');
+  assert.equal(trilha.length, 1);
+  assert.ok(amb.chamadas.some((c) => c.tabela === 'acesso_auditoria' && c.op === 'select'));
 });

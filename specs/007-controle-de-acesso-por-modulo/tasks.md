@@ -74,23 +74,23 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
 
 ## Fase 4 — Interface do painel (Entrega B)
 
-- [ ] **T016** Adicionar `VP.permissoes.carregar()` (RPC `minhas_permissoes`) e `VP.acesso.listarPessoas()`, `VP.acesso.salvar()`, `VP.acesso.auditoria()` com tratamento de erro 42501 (mensagem "Sem permissão").
+- [x] **T016** Adicionar `VP.permissoes.carregar()` (RPC `minhas_permissoes`) e `VP.acesso.listarPessoas()`, `VP.acesso.salvar()`, `VP.acesso.auditoria()` com tratamento de erro 42501 (mensagem "Sem permissão").
   - Arquivo(s): `public/vp-integration.js`
   - Pronto quando: chamadas existem e degradam sem quebrar o login se a RPC falhar (cai no padrão do perfil). Depende de: T008, T010.
 
-- [ ] **T017** Testes de sincronização/integração das novas chamadas (carregamento, salvar, erro de permissão).
+- [x] **T017** Testes de sincronização/integração das novas chamadas (carregamento, salvar, erro de permissão).
   - Arquivo(s): `tests/sync/vp-integration.test.mjs`
   - Pronto quando: `npm test` verde. Depende de: T016.
 
-- [ ] **T018** Carregar `permissoes.js` no `index.html` com `?v=` e criar a seção **Configurações → Controle de Acesso** (somente administrador): lista de pessoas com busca e botão "Gerenciar acesso".
+- [x] **T018** Carregar `permissoes.js` no `index.html` com `?v=` e criar a seção **Configurações → Controle de Acesso** (somente administrador): lista de pessoas com busca e botão "Gerenciar acesso".
   - Arquivo(s): `public/index.html`
   - Pronto quando: teste de cache-bust verde; seção visível só ao administrador; busca funciona. Depende de: T016, T015.
 
-- [ ] **T019** Criar o painel por pessoa: cabeçalho (foto, nome, e-mail), perfil-base exibido e não editável, cartões por módulo com caixa de grupo, contador x/y e estado parcial, nota e caixas bloqueadas para administrador.
+- [x] **T019** Criar o painel por pessoa: cabeçalho (foto, nome, e-mail), perfil-base exibido e não editável, cartões por módulo com caixa de grupo, contador x/y e estado parcial, nota e caixas bloqueadas para administrador.
   - Arquivo(s): `public/index.html`
   - Pronto quando: visual conforme o FR02–FR06; layout responsivo e identidade do sistema. Depende de: T018.
 
-- [ ] **T020** Botão Salvar com confirmação visual, tratamento de erro e linha de resumo no Log do Sistema; mostrar a trilha de auditoria da pessoa.
+- [x] **T020** Botão Salvar com confirmação visual, tratamento de erro e linha de resumo no Log do Sistema; mostrar a trilha de auditoria da pessoa.
   - Arquivo(s): `public/index.html`
   - Pronto quando: salvar grava exceções e auditoria; erro mostra mensagem clara. Depende de: T019.
 
