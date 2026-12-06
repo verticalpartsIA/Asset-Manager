@@ -130,11 +130,11 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
   - Arquivo(s): `supabase/migrations/<timestamp>_asset_manager_acesso_rls_checklists.sql`, `supabase/tests/spec-007-rls.test.sql`
   - Pronto quando: o Usuário continua lendo e sincronizando exatamente como no inventário; teste local verde; nenhuma política existente removida. Depende de: T008, T027.
 
-- [ ] **T029** Aplicar a migração de **checklists** em produção (**autorização explícita**), rodar o teste de comportamento com rollback e validar com os três perfis.
+- [x] **T029** Aplicar a migração de **checklists** em produção (**autorização explícita**), rodar o teste de comportamento com rollback e validar com os três perfis.
   - Arquivo(s): produção + `supabase/README.md`
   - Pronto quando: teste `falhas=0`; roteiro por perfil ok; ninguém perdeu acesso. Depende de: T028.
 
-- [ ] **T030** Migração de RLS do módulo **historico**: acrescentar `pode('historico.<acao>')` às políticas de `asset_history_entries` (respeitando a spec 006), sem remover as atuais, e escrever o teste local (ação retirada é recusada; sem exceção, comportamento idêntico ao anterior).
+- [x] **T030** Migração de RLS do módulo **historico**: acrescentar `pode('historico.<acao>')` às políticas de `asset_history_entries` (respeitando a spec 006), sem remover as atuais, e escrever o teste local (ação retirada é recusada; sem exceção, comportamento idêntico ao anterior).
   - Arquivo(s): `supabase/migrations/<timestamp>_asset_manager_acesso_rls_historico.sql`, `supabase/tests/spec-007-rls.test.sql`
   - Pronto quando: o Usuário continua lendo e sincronizando exatamente como no inventário; teste explícito: Técnico com todas as ações marcadas continua **sem** editar nem excluir termo (ou registro de sistema do histórico), pois a spec 006 não é afrouxada; teste local verde; nenhuma política existente removida. Depende de: T029.
 

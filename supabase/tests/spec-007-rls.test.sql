@@ -365,6 +365,83 @@ do $t$ declare n int; begin
   insert into t_res(teste, ok, detalhe) values ('checklists/politicas atuais do app_state preservadas', n = 4, n::text);
 end $t$;
 
+-- ===== Entrega D — módulo HISTÓRICO em asset_history_entries (T030) =====
+delete from asset_manager.acesso_excecoes;
+insert into asset_manager.assets(uid, status) values ('VP-H-1', 'Alocado'), ('VP-H-2', 'Disponível');
+insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+  select id, 'ALH1', true, '{"employee_id":"00000000-0000-0000-0000-0000000000c1"}'::jsonb from asset_manager.assets where uid = 'VP-H-1';
+insert into asset_manager.asset_history_entries(id, asset_uid, origem, details) values
+  ('HH1', 'VP-H-1', 'sistema', '{"parecer":"a"}'), ('HH2', 'VP-H-2', 'sistema', '{"parecer":"b"}');
+
+-- Sem exceção: tudo como hoje (usuário lê o histórico do ativo que tem alocado, mesmo sem historico.visualizar no padrão).
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.asset_history_entries where id in ('HH1','HH2');
+  insert into t_res(teste, ok, detalhe) values ('historico/sem excecao: usuario le so o do ativo alocado (1)', n = 1, n::text);
+end $t$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.asset_history_entries where id in ('HH1','HH2');
+  insert into t_res(teste, ok, detalhe) values ('historico/sem excecao: tecnico le tudo (2)', n = 2, n::text);
+  insert into asset_manager.asset_history_entries(id, asset_uid, details) values ('HH3', 'VP-H-2', '{"parecer":"c"}');
+  insert into t_res(teste, ok, detalhe) values ('historico/sem excecao: tecnico insere', true, 'ok');
+end $t$;
+reset role;
+
+-- Técnico com historico.visualizar retirado: não lê nem insere.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000a2', array['historico.visualizar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.asset_history_entries where id in ('HH1','HH2','HH3');
+  insert into t_res(teste, ok, detalhe) values ('historico/visualizar retirado: tecnico nao le', n = 0, n::text);
+  begin
+    insert into asset_manager.asset_history_entries(id, asset_uid, details) values ('HH4', 'VP-H-2', '{"parecer":"d"}');
+    insert into t_res(teste, ok, detalhe) values ('historico/visualizar retirado: tecnico nao insere', false, 'gravou');
+  exception when others then insert into t_res(teste, ok, detalhe) values ('historico/visualizar retirado: tecnico nao insere', sqlstate = '42501', sqlstate); end;
+  -- spec 006 não afrouxada: com ou sem exceção o técnico não edita nem exclui
+  update asset_manager.asset_history_entries set details = '{"x":1}' where id = 'HH1'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('historico/tecnico continua sem editar (spec 006)', n = 0, n::text);
+  begin
+    delete from asset_manager.asset_history_entries where id = 'HH1'; get diagnostics n = row_count;
+    insert into t_res(teste, ok, detalhe) values ('historico/tecnico continua sem excluir (spec 006)', n = 0, n::text);
+  exception when others then
+    insert into t_res(teste, ok, detalhe) values ('historico/tecnico continua sem excluir (spec 006)', sqlstate = '42501', sqlstate);
+  end;
+end $t$;
+reset role;
+
+-- Usuário não tem a ação por padrão: a retirada não existe para ele e nada muda; Administrador nunca é afetado.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; begin
+  insert into t_res(teste, ok, detalhe) values ('historico/acao_retirada falsa para quem nao tem a acao por padrao', not asset_manager.acao_retirada('historico.visualizar'), 'ok');
+  select count(*) into n from asset_manager.asset_history_entries where id = 'HH1';
+  insert into t_res(teste, ok, detalhe) values ('historico/usuario continua lendo o do ativo alocado', n = 1, n::text);
+end $t$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.asset_history_entries where id in ('HH1','HH2','HH3');
+  insert into t_res(teste, ok, detalhe) values ('historico/administrador le tudo', n = 3, n::text);
+  update asset_manager.asset_history_entries set details = details || '{"parecer":"novo"}' where id = 'HH2'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('historico/administrador edita', n = 1, n::text);
+end $t$;
+reset role;
+do $t$ declare n int; begin
+  select count(*) into n from pg_policies where schemaname='asset_manager' and tablename='asset_history_entries' and policyname like 'acesso\_historico\_%' and permissive = 'RESTRICTIVE';
+  insert into t_res(teste, ok, detalhe) values ('historico/2 politicas restritivas criadas', n = 2, n::text);
+  select count(*) into n from pg_policies where schemaname='asset_manager' and tablename='asset_history_entries' and policyname in ('asset_history_entries_read','asset_history_entries_insert','asset_history_entries_update');
+  insert into t_res(teste, ok, detalhe) values ('historico/politicas atuais preservadas', n = 3, n::text);
+end $t$;
+
 -- ===== Resultado =====
 select ordem, teste, ok, detalhe from t_res order by ordem;
 select count(*) filter (where not ok) as falhas, count(*) as total from t_res;
