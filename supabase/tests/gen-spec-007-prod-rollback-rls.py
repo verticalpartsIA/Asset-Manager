@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Gera o teste de comportamento (com ROLLBACK) das migrações de RLS por módulo da spec 007 (Entrega D).
 Uso: python3 gen-spec-007-prod-rollback-rls.py <modulo> <id_admin> <id_usuario>
-Módulos suportados: checklists, historico. O bloco termina em `raise exception` (nada fica gravado) e devolve falhas=N total=M."""
+Módulos suportados: checklists, historico, alocacoes. O bloco termina em `raise exception` (nada fica gravado) e devolve falhas=N total=M."""
 import re
 import sys
 
@@ -52,7 +52,59 @@ $teste$;
 """
 
 
+def alocacoes(adm, usr):
+    return f"""do $teste$
+declare
+  adm uuid := '{adm}';
+  usr uuid := '{usr}';
+  n int; ativo2 uuid; resumo text; res jsonb := '[]'::jsonb;
+begin
+  -- fixture dentro da transacao (revertida no fim)
+  insert into asset_manager.assets(uid, status) values ('VP-ZZ-ACESSO-1', 'Alocado'), ('VP-ZZ-ACESSO-2', 'Disponível');
+  select id into ativo2 from asset_manager.assets where uid = 'VP-ZZ-ACESSO-2';
+  insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+    select id, 'ZZ-ACESSO-AL1', true, jsonb_build_object('employee_id', usr::text) from asset_manager.assets where uid = 'VP-ZZ-ACESSO-1';
+  insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+    select id, 'ZZ-ACESSO-AL2', true, '{{}}'::jsonb from asset_manager.assets where uid = 'VP-ZZ-ACESSO-2';
+  delete from asset_manager.acesso_excecoes where user_id = usr;
+
+  execute 'set local role authenticated'; perform set_config('request.jwt.claim.sub', usr::text, true);
+  select count(*) into n from asset_manager.allocations where app_id like 'ZZ-ACESSO-%';
+  res := res || jsonb_build_object('t', 'usuario le so a propria alocacao vigente (1)', 'ok', n = 1);
+  res := res || jsonb_build_object('t', 'acao_retirada(alocacoes.visualizar) falsa para o usuario', 'ok', not asset_manager.acao_retirada('alocacoes.visualizar'));
+  begin
+    insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+      values (ativo2, 'ZZ-ACESSO-AL3', true, '{{}}'::jsonb);
+    res := res || jsonb_build_object('t', 'usuario nao cria alocacao (continua como antes)', 'ok', false);
+  exception when others then
+    res := res || jsonb_build_object('t', 'usuario nao cria alocacao (continua como antes)', 'ok', sqlstate = '42501');
+  end;
+  update asset_manager.allocations set is_current = false where app_id = 'ZZ-ACESSO-AL1'; get diagnostics n = row_count;
+  res := res || jsonb_build_object('t', 'usuario nao altera alocacao (0 linhas, como antes)', 'ok', n = 0);
+  execute 'reset role'; perform set_config('request.jwt.claim.sub', '', true);
+
+  execute 'set local role authenticated'; perform set_config('request.jwt.claim.sub', adm::text, true);
+  select count(*) into n from asset_manager.allocations where app_id like 'ZZ-ACESSO-%';
+  res := res || jsonb_build_object('t', 'administrador le as duas', 'ok', n = 2);
+  insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+    values (ativo2, 'ZZ-ACESSO-AL4', true, '{{}}'::jsonb);
+  res := res || jsonb_build_object('t', 'administrador cria alocacao', 'ok', true);
+  update asset_manager.allocations set is_current = false where app_id = 'ZZ-ACESSO-AL4'; get diagnostics n = row_count;
+  res := res || jsonb_build_object('t', 'administrador encerra alocacao', 'ok', n = 1);
+  execute 'reset role'; perform set_config('request.jwt.claim.sub', '', true);
+
+  select string_agg(case when (e->>'ok')::boolean then 'ok     ' else 'FALHA  ' end || (e->>'t'), E'\\n' order by ord),
+         count(*) filter (where not (e->>'ok')::boolean) into resumo, n
+  from jsonb_array_elements(res) with ordinality as x(e, ord);
+  raise exception E'RESULTADO_DO_TESTE falhas=% total=%\\n%', n, jsonb_array_length(res), resumo;
+end;
+$teste$;
+"""
+
+
 def gerar(modulo, adm, usr):
+    if modulo == 'alocacoes':
+        return alocacoes(adm, usr)
     if modulo == 'historico':
         return historico(adm, usr)
     if modulo != 'checklists':

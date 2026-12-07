@@ -142,7 +142,7 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
   - Arquivo(s): produção + `supabase/README.md`
   - Pronto quando: teste `falhas=0`; roteiro por perfil ok; ninguém perdeu acesso. Depende de: T030.
 
-- [ ] **T032** Migração de RLS do módulo **alocacoes**: acrescentar `pode('alocacoes.<acao>')` às políticas de `allocations`, sem remover as atuais, e escrever o teste local (ação retirada é recusada; sem exceção, comportamento idêntico ao anterior).
+- [x] **T032** Migração de RLS do módulo **alocacoes**: acrescentar `pode('alocacoes.<acao>')` às políticas de `allocations`, sem remover as atuais, e escrever o teste local (ação retirada é recusada; sem exceção, comportamento idêntico ao anterior).
   - Arquivo(s): `supabase/migrations/<timestamp>_asset_manager_acesso_rls_alocacoes.sql`, `supabase/tests/spec-007-rls.test.sql`
   - Pronto quando: o Usuário continua lendo e sincronizando exatamente como no inventário; teste local verde; nenhuma política existente removida. Depende de: T031.
 
