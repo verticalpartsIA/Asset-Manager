@@ -442,6 +442,115 @@ do $t$ declare n int; begin
   insert into t_res(teste, ok, detalhe) values ('historico/politicas atuais preservadas', n = 3, n::text);
 end $t$;
 
+-- ===== Entrega D — módulo ALOCAÇÕES em allocations (T032) =====
+delete from asset_manager.acesso_excecoes;
+insert into asset_manager.assets(uid, status) values ('VP-A-1', 'Alocado'), ('VP-A-2', 'Disponível');
+insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+  select id, 'ALA1', true, '{"employee_id":"00000000-0000-0000-0000-0000000000c1"}'::jsonb from asset_manager.assets where uid = 'VP-A-1';
+insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+  select id, 'ALA2', true, '{"employee_id":"00000000-0000-0000-0000-0000000000c2"}'::jsonb from asset_manager.assets where uid = 'VP-A-2';
+
+-- Sem exceção: tudo como hoje.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.allocations where app_id in ('ALA1','ALA2');
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/sem excecao: usuario le so a propria vigente (1)', n = 1, n::text);
+end $t$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.allocations where app_id in ('ALA1','ALA2');
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/sem excecao: tecnico le as duas', n = 2, n::text);
+  insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+    select id, 'ALA3', true, '{}'::jsonb from asset_manager.assets where uid = 'VP-A-2';
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/sem excecao: tecnico cria', true, 'ok');
+  update asset_manager.allocations set is_current = false where app_id = 'ALA3'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/sem excecao: tecnico encerra', n = 1, n::text);
+end $t$;
+reset role;
+
+-- Técnico sem "criar": não cria, mas ainda encerra.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000a2', array['alocacoes.criar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  begin
+    insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+      select id, 'ALA4', true, '{}'::jsonb from asset_manager.assets where uid = 'VP-A-2';
+    insert into t_res(teste, ok, detalhe) values ('alocacoes/criar retirado: tecnico nao cria', false, 'gravou');
+  exception when others then insert into t_res(teste, ok, detalhe) values ('alocacoes/criar retirado: tecnico nao cria', sqlstate = '42501', sqlstate); end;
+  update asset_manager.allocations set is_current = false where app_id = 'ALA2'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/criar retirado: tecnico ainda encerra', n = 1, n::text);
+  select count(*) into n from asset_manager.allocations where app_id in ('ALA1','ALA2');
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/criar retirado: tecnico ainda le', n = 2, n::text);
+end $t$;
+reset role;
+
+-- Técnico sem "encerrar" (e com "criar" de volta): cria, mas não altera.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000a2', array['alocacoes.encerrar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+    select id, 'ALA5', true, '{}'::jsonb from asset_manager.assets where uid = 'VP-A-2';
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/encerrar retirado: tecnico ainda cria', true, 'ok');
+  update asset_manager.allocations set is_current = false where app_id = 'ALA1'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/encerrar retirado: alteracao recusada (0 linhas)', n = 0, n::text);
+  delete from asset_manager.allocations where app_id = 'ALA5'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/encerrar retirado: exclusao recusada (0 linhas)', n = 0, n::text);
+end $t$;
+reset role;
+
+-- Técnico sem "visualizar": nem lê nem cria nem encerra (a retirada de Visualizar leva o módulo inteiro).
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+select asset_manager.acesso_definir('00000000-0000-0000-0000-0000000000a2', array['alocacoes.visualizar']);
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a2', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.allocations where app_id like 'ALA%';
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/visualizar retirado: tecnico nao le', n = 0, n::text);
+  begin
+    insert into asset_manager.allocations(asset_id, app_id, is_current, details)
+      select id, 'ALA6', true, '{}'::jsonb from asset_manager.assets where uid = 'VP-A-2';
+    insert into t_res(teste, ok, detalhe) values ('alocacoes/visualizar retirado: tecnico nao cria', false, 'gravou');
+  exception when others then insert into t_res(teste, ok, detalhe) values ('alocacoes/visualizar retirado: tecnico nao cria', sqlstate = '42501', sqlstate); end;
+end $t$;
+reset role;
+
+-- Usuário e Administrador: nada muda.
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.allocations where app_id in ('ALA1','ALA2');
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/usuario continua lendo a propria vigente', n = 1, n::text);
+end $t$;
+reset role;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', true);
+do $t$ declare n int; begin
+  select count(*) into n from asset_manager.allocations where app_id like 'ALA%';
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/administrador le tudo', n = 4, n::text);
+  update asset_manager.allocations set notes = 'adm' where app_id = 'ALA1'; get diagnostics n = row_count;
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/administrador altera', n = 1, n::text);
+end $t$;
+reset role;
+do $t$ declare n int; begin
+  select count(*) into n from pg_policies where schemaname='asset_manager' and tablename='allocations' and policyname like 'acesso\_alocacoes\_%' and permissive = 'RESTRICTIVE';
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/4 politicas restritivas criadas', n = 4, n::text);
+  select count(*) into n from pg_policies where schemaname='asset_manager' and tablename='allocations' and policyname in ('am_allocations_delete_staff','am_allocations_insert_staff','am_allocations_update_staff','am_allocations_read_staff_or_holder');
+  insert into t_res(teste, ok, detalhe) values ('alocacoes/politicas atuais preservadas', n = 4, n::text);
+end $t$;
+
 -- ===== Resultado =====
 select ordem, teste, ok, detalhe from t_res order by ordem;
 select count(*) filter (where not ok) as falhas, count(*) as total from t_res;
