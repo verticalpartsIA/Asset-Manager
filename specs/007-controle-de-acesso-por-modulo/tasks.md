@@ -138,7 +138,7 @@ Derivadas de `plan.md`, `data-model.md` e `research.md`. Cada tarefa é atômica
   - Arquivo(s): `supabase/migrations/<timestamp>_asset_manager_acesso_rls_historico.sql`, `supabase/tests/spec-007-rls.test.sql`
   - Pronto quando: o Usuário continua lendo e sincronizando exatamente como no inventário; teste explícito: Técnico com todas as ações marcadas continua **sem** editar nem excluir termo (ou registro de sistema do histórico), pois a spec 006 não é afrouxada; teste local verde; nenhuma política existente removida. Depende de: T029.
 
-- [ ] **T031** Aplicar a migração de **historico** em produção (**autorização explícita**), rodar o teste de comportamento com rollback e validar com os três perfis.
+- [x] **T031** Aplicar a migração de **historico** em produção (**autorização explícita**), rodar o teste de comportamento com rollback e validar com os três perfis.
   - Arquivo(s): produção + `supabase/README.md`
   - Pronto quando: teste `falhas=0`; roteiro por perfil ok; ninguém perdeu acesso. Depende de: T030.
 
